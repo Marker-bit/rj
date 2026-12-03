@@ -1,6 +1,5 @@
 import { ArchiveIcon } from "lucide-react";
 import Link from "next/link";
-import { BookView } from "@/components/book/book-view";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -12,6 +11,7 @@ import {
 } from "@/components/ui/empty";
 import { fetchBooks } from "@/lib/books";
 import { requireUser } from "@/lib/require-user";
+import { PagedBookList } from "../paged-book-list";
 
 export default async function Page({
   searchParams,
@@ -29,33 +29,30 @@ export default async function Page({
       <p className="text-muted-foreground text-sm">
         Здесь хранятся все книги, которые вы отложили в архив.
       </p>
-      <div className="flex flex-col gap-2">
-        {books.length === 0 && (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <ArchiveIcon />
-              </EmptyMedia>
-              <EmptyTitle>Пока нет книг</EmptyTitle>
-              <EmptyDescription>
-                Книги, отложенные в архив, появятся здесь.
-              </EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button asChild variant="outline">
-                <Link href="/books">К списку книг</Link>
-              </Button>
-            </EmptyContent>
-          </Empty>
-        )}
-        {books.map((book) => (
-          <BookView
-            key={book.id}
-            book={book}
-            initialReadOpen={book.id === bookReadId}
-          />
-        ))}
-      </div>
+      {books.length === 0 ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <ArchiveIcon />
+            </EmptyMedia>
+            <EmptyTitle>Пока нет книг</EmptyTitle>
+            <EmptyDescription>
+              Книги, отложенные в архив, появятся здесь.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button asChild variant="outline">
+              <Link href="/books">К списку книг</Link>
+            </Button>
+          </EmptyContent>
+        </Empty>
+      ) : (
+        <PagedBookList
+          books={books}
+          list="archive"
+          bookReadId={typeof bookReadId === "string" ? bookReadId : undefined}
+        />
+      )}
     </div>
   );
 }
