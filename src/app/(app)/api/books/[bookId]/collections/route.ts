@@ -14,7 +14,16 @@ export async function PATCH(
       status: 401,
     });
   }
-  const collections = await req.json();
+  const collections: string[] = await req.json();
+  const ownedCount = await db.collection.count({
+    where: { id: { in: collections }, userId: user.id },
+  });
+  if (ownedCount !== new Set(collections).size) {
+    return NextResponse.json(
+      { error: "Коллекция не найдена" },
+      { status: 404 },
+    );
+  }
   const updateBook = await db.book.update({
     where: {
       id: bookId,

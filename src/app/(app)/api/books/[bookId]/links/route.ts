@@ -13,6 +13,13 @@ export async function POST(
       status: 401,
     });
   }
+  const book = await db.book.findFirst({
+    where: { id: bookId, userId: user.id },
+    select: { id: true },
+  });
+  if (!book) {
+    return NextResponse.json({ error: "Книга не найдена" }, { status: 404 });
+  }
   const link = await db.bookLink.create({
     data: {
       bookId,
