@@ -67,7 +67,7 @@ export default function BookPagination({
               <PaginationEllipsis />
             </PaginationItem>
           )}
-          {totalPages !== 1 && (
+          {totalPages > 1 && (
             <PaginationItem>
               <PaginationLink href={getPageUrl(totalPages)}>
                 {totalPages}

@@ -1,3 +1,4 @@
+import { clampPage } from "@/lib/clamp-page";
 import { db } from "@/lib/db";
 import { publicUserSelect } from "@/lib/user-select";
 import { declOfNum } from "@/lib/utils";
@@ -8,16 +9,10 @@ export default async function Page(props: {
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const searchParams = await props.searchParams;
-  let page = searchParams?.page ? parseInt(searchParams.page as string, 10) : 1;
   const pageSize = 20;
-  if (page < 1) {
-    page = 1;
-  }
   const fullCount = await db.book.count();
   const totalPages = Math.ceil(fullCount / pageSize);
-  if (page > totalPages) {
-    page = totalPages;
-  }
+  const page = clampPage(searchParams?.page, totalPages);
   const books = await db.book.findMany({
     include: {
       user: { select: publicUserSelect },
