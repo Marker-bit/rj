@@ -1,14 +1,16 @@
 "use client";
 
-import { BookMinus, BookOpen, Calendar, SearchIcon } from "lucide-react";
+import { BookMinus, BookOpen, Calendar } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { BookOrderSelect } from "@/components/book/book-order-select";
+import {
+  BookSearchInput,
+  BookSearchStatus,
+  BooksNotFound,
+} from "@/components/book/book-search";
 import { BookView } from "@/components/book/book-view";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -17,6 +19,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useBookOrder } from "@/hooks/use-book-order";
+import { useBookSearch } from "@/hooks/use-book-search";
 import { sortBooks } from "@/lib/book-order";
 import type { Book } from "@/lib/api-types";
 import { getReadingState } from "@/lib/reading-events";
@@ -51,9 +54,6 @@ export function BookList({ books }: { books: Book[] }) {
   const [searchText, setSearchText] = useState("");
   const [sort, setSort] = useBookOrder();
   const [statusFilter, _setStatusFilter] = useState<StatusFilter>("all");
-  const [FuseClass, setFuseClass] = useState<
-    typeof import("fuse.js").default | null
-  >(null);
 
   useEffect(() => {
     const stored = readStoredStatusFilter();
@@ -100,76 +100,14 @@ export function BookList({ books }: { books: Book[] }) {
     [filteredBooks, sort],
   );
 
-  const fuse = useMemo(
-    () =>
-      FuseClass
-        ? new FuseClass(sortedBooks, {
-            keys: ["title", "author"],
-            shouldSort: false,
-          })
-        : null,
-    [FuseClass, sortedBooks],
-  );
-
-  useEffect(() => {
-    if (searchText.trim() === "" || FuseClass) {
-      return;
-    }
-
-    let cancelled = false;
-    void import("fuse.js").then((mod) => {
-      if (!cancelled) {
-        setFuseClass(() => mod.default);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [searchText, FuseClass]);
-
-  const booksForRender = useMemo(() => {
-    const trimmedSearch = searchText.trim();
-    return trimmedSearch === ""
-      ? sortedBooks
-      : fuse
-        ? fuse.search(trimmedSearch).map((result) => result.item)
-        : sortedBooks.filter((book) => {
-            const query = trimmedSearch.toLowerCase();
-            return (
-              book.title.toLowerCase().includes(query) ||
-              book.author.toLowerCase().includes(query)
-            );
-          });
-  }, [fuse, searchText, sortedBooks]);
+  const booksForRender = useBookSearch(sortedBooks, searchText);
   const filtersActive = statusFilter !== "all";
 
   return (
     <div>
       <div className="flex flex-col gap-2">
         <div className="flex flex-col sm:flex-row gap-2">
-          <form
-            className="relative w-full"
-            onSubmit={(event) => {
-              event.preventDefault();
-              document.getElementById("book-search")?.blur();
-            }}
-          >
-            <Label htmlFor="book-search" className="sr-only">
-              Поиск по книгам
-            </Label>
-            <Input
-              id="book-search"
-              className="peer ps-9 pe-9"
-              placeholder="Поиск по названию или автору..."
-              type="search"
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-            />
-            <div className="text-muted-foreground pointer-events-none absolute inset-y-0 start-0 flex items-center justify-center ps-3 peer-disabled:opacity-50">
-              <SearchIcon size={16} />
-            </div>
-          </form>
+          <BookSearchInput value={searchText} onChange={setSearchText} />
           <div className="group relative w-full sm:w-[50%] md:w-[30%]">
             <label
               htmlFor="status"
@@ -206,10 +144,14 @@ export function BookList({ books }: { books: Book[] }) {
         </div>
 
         {(searchText.trim() !== "" || filtersActive) && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" role="status" aria-live="polite">
-              Показано {booksForRender.length} из {books.length}
-            </Badge>
+          <BookSearchStatus
+            shown={booksForRender.length}
+            total={books.length}
+            onReset={() => {
+              setSearchText("");
+              setStatusFilter("all");
+            }}
+          >
             {statusFilter !== "all" && (
               <Badge variant="secondary">
                 {statusFilter === "planned" &&
@@ -217,17 +159,7 @@ export function BookList({ books }: { books: Book[] }) {
                 {statusFilter === "reading" && `Читаю: ${statusCounts.reading}`}
               </Badge>
             )}
-            <Button
-              variant="outline"
-              onClick={() => {
-                setSearchText("");
-                setStatusFilter("all");
-              }}
-              className="md:w-fit"
-            >
-              Сбросить фильтры
-            </Button>
-          </div>
+          </BookSearchStatus>
         )}
         {books.length === 0 && (
           <div className="flex items-center gap-2 rounded-xl border p-2 text-xl">
@@ -238,23 +170,17 @@ export function BookList({ books }: { books: Book[] }) {
           </div>
         )}
         {books.length > 0 && booksForRender.length === 0 && (
-          <div className="flex items-center gap-3 rounded-xl border p-4">
-            <BookMinus className="size-8 text-muted-foreground" />
-            <div className="flex flex-col">
-              <div className="font-medium">Ничего не найдено</div>
-              <div className="text-sm text-muted-foreground">
-                Попробуйте изменить поиск или сбросить фильтры. Прочитанные
-                книги находятся в{" "}
-                <Link
-                  href="/books/history"
-                  className="underline underline-offset-4"
-                >
-                  истории
-                </Link>
-                .
-              </div>
-            </div>
-          </div>
+          <BooksNotFound>
+            {" "}
+            Прочитанные книги находятся в{" "}
+            <Link
+              href="/books/history"
+              className="underline underline-offset-4"
+            >
+              истории
+            </Link>
+            .
+          </BooksNotFound>
         )}
         {booksForRender.map((book: Book) => (
           <BookView book={book} key={book.id} />
