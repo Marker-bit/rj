@@ -14,6 +14,37 @@ import { revalidate } from "@/lib/actions/revalidate";
 
 export function EventView({ event }: { event: JournalRow }) {
   const queryClient = useQueryClient();
+  const refresh = () => {
+    queryClient.invalidateQueries({
+      queryKey: ["events"],
+    });
+    queryClient.invalidateQueries({
+      queryKey: ["books"],
+    });
+    void revalidate("books");
+  };
+  // Runs after this row has unmounted, so it must not touch component state.
+  const restore = async () => {
+    const toastId = toast.loading("Возвращаем запись…");
+    try {
+      const response = await fetch(`/api/books/${event.bookId}/read`, {
+        method: "POST",
+        body: JSON.stringify({
+          pages: event.pagesRead,
+          readAt: event.readAt,
+        }),
+      });
+      if (!response.ok) throw new Error("Restore failed");
+      toast.success("Запись возвращена", { id: toastId });
+    } catch {
+      toast.error("Не удалось вернуть запись", {
+        id: toastId,
+        description: "Проверьте соединение и добавьте прочтение заново.",
+      });
+    } finally {
+      refresh();
+    }
+  };
   const undoMutation = useMutation({
     mutationFn: async () => {
       const response = await fetch(`/api/journal/events/${event.id}`, {
@@ -29,13 +60,15 @@ export function EventView({ event }: { event: JournalRow }) {
     },
     meta: { errorHandled: true },
     onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ["events"],
+      toast.success("Запись удалена", {
+        description: `«${event.book.title}», ${format(new Date(event.readAt), "HH:mm")}`,
+        duration: 8000,
+        action: {
+          label: "Вернуть",
+          onClick: () => void restore(),
+        },
       });
-      queryClient.invalidateQueries({
-        queryKey: ["books"],
-      });
-      void revalidate("books");
+      refresh();
     },
   });
   const complete = reachedPageCount(event.pagesRead, event.book.pages);
