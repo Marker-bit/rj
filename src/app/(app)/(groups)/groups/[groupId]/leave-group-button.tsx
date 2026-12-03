@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { SimpleTooltip } from "@/components/ui/simple-tooltip";
 
 export function LeaveGroupButton({ groupId }: { groupId: string }) {
   const [open, setOpen] = useState(false);
@@ -41,15 +42,17 @@ export function LeaveGroupButton({ groupId }: { groupId: string }) {
 
   return (
     <>
-      <Button
-        aria-label="Выйти из группы"
-        variant="outline"
-        className="flex items-center gap-2"
-        onClick={() => setOpen(true)}
-      >
-        <LogOut className="size-4" />
-        <p className="max-sm:hidden">Выйти</p>
-      </Button>
+      <SimpleTooltip text="Выйти из группы">
+        <Button
+          aria-label="Выйти из группы"
+          variant="outline"
+          className="flex items-center gap-2"
+          onClick={() => setOpen(true)}
+        >
+          <LogOut className="size-4" />
+          <p className="max-sm:hidden">Выйти</p>
+        </Button>
+      </SimpleTooltip>
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}

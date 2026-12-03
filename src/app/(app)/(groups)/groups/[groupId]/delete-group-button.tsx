@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { SimpleTooltip } from "@/components/ui/simple-tooltip";
 
 export function DeleteGroupButton({ groupId }: { groupId: string }) {
   const [open, setOpen] = useState(false);
@@ -34,15 +35,17 @@ export function DeleteGroupButton({ groupId }: { groupId: string }) {
 
   return (
     <>
-      <Button
-        aria-label="Удалить группу"
-        variant="outline"
-        className="flex items-center gap-2"
-        onClick={() => setOpen(true)}
-      >
-        <Trash className="size-4" />
-        <p className="max-sm:hidden">Удалить</p>
-      </Button>
+      <SimpleTooltip text="Удалить группу">
+        <Button
+          aria-label="Удалить группу"
+          variant="outline"
+          className="flex items-center gap-2"
+          onClick={() => setOpen(true)}
+        >
+          <Trash className="size-4" />
+          <p className="max-sm:hidden">Удалить</p>
+        </Button>
+      </SimpleTooltip>
       <ConfirmDialog
         open={open}
         onOpenChange={setOpen}

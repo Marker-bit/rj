@@ -14,11 +14,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/require-user";
 import { declOfNum } from "@/lib/utils";
@@ -196,22 +191,10 @@ export default async function Page(props: {
               Создатель не может выйти из группы. Вы можете удалить группу.
             </p>
           ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <LeaveGroupButton groupId={group.id} />
-              </TooltipTrigger>
-              <TooltipContent>Выйти из группы</TooltipContent>
-            </Tooltip>
+            <LeaveGroupButton groupId={group.id} />
           )}
           {group.members.find((m) => m.userId === user.id)?.role ===
-            GroupMemberRole.CREATOR && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <DeleteGroupButton groupId={group.id} />
-              </TooltipTrigger>
-              <TooltipContent>Удалить группу</TooltipContent>
-            </Tooltip>
-          )}
+            GroupMemberRole.CREATOR && <DeleteGroupButton groupId={group.id} />}
           {allGroups.length === 1 && <AddGroupButton />}
         </div>
       </div>
