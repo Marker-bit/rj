@@ -1,4 +1,8 @@
-export function oklchToSrgb(L: number, C: number, hDeg: number): [number, number, number] {
+function oklchToSrgb(
+  L: number,
+  C: number,
+  hDeg: number,
+): [number, number, number] {
   const h = (hDeg * Math.PI) / 180;
   const a = C * Math.cos(h);
   const b = C * Math.sin(h);
@@ -26,8 +30,13 @@ export function relativeLuminance(rgb: [number, number, number]): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-export function contrastRatio(a: [number, number, number], b: [number, number, number]): number {
-  const [light, dark] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
+export function contrastRatio(
+  a: [number, number, number],
+  b: [number, number, number],
+): number {
+  const [light, dark] = [relativeLuminance(a), relativeLuminance(b)].sort(
+    (x, y) => y - x,
+  );
   return (light + 0.05) / (dark + 0.05);
 }
 

@@ -62,7 +62,7 @@ const formSchema = z.object({
   published: z.boolean(),
 });
 
-export function AddRecommendation({
+function AddRecommendation({
   recommendation,
   open,
   setOpen,

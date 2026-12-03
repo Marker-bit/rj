@@ -16,7 +16,7 @@ export type MyUIMessage = UIMessage<
   InferUITools<ReturnType<typeof toolSetForUser>>
 >;
 
-export type MyUIMessagePart = UIMessagePart<
+type MyUIMessagePart = UIMessagePart<
   UIDataTypes,
   InferUITools<ReturnType<typeof toolSetForUser>>
 >;

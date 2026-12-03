@@ -34,7 +34,3 @@ export function checkRateLimit(
   }
   return { ok: true, retryAfterMs: 0 };
 }
-
-export function resetRateLimit(key: string) {
-  buckets.delete(key);
-}

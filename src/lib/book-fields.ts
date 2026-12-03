@@ -1,4 +1,4 @@
-export type BookField = { title: string; value: string };
+type BookField = { title: string; value: string };
 
 export function parseBookFields(value: unknown): BookField[] {
   if (Array.isArray(value)) {

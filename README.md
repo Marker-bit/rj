@@ -35,18 +35,18 @@ The app will be available on [localhost:3000](http://localhost:3000).
 
 ### Environment variables
 
-| Variable | Required | Purpose |
-|----------|----------|---------|
-| `POSTGRES_USER` | yes (Docker) | Postgres user for the compose database |
-| `POSTGRES_PASSWORD` | yes (Docker) | Postgres password for the compose database |
-| `DB_PRISMA_URL` | yes | Pooled connection string Prisma connects with |
-| `DB_URL_NON_POOLING` | yes (Docker) | Direct connection string for migrations |
-| `UPLOADTHING_TOKEN` | yes | Avatar and cover uploads |
-| `BOOKS_API_KEY` | no | Google Books API key, raises the rate limit |
-| `NEXT_PUBLIC_POSTHOG_KEY` | no | PostHog analytics |
-| `NEXT_PUBLIC_POSTHOG_HOST` | no | PostHog instance URL |
-| `NEXT_PUBLIC_UMAMI_WEBSITE_ID` | no | Umami analytics website id |
-| `NEXT_PUBLIC_UMAMI_SCRIPT_URL` | no | Umami analytics script URL |
+| Variable                       | Required     | Purpose                                       |
+| ------------------------------ | ------------ | --------------------------------------------- |
+| `POSTGRES_USER`                | yes (Docker) | Postgres user for the compose database        |
+| `POSTGRES_PASSWORD`            | yes (Docker) | Postgres password for the compose database    |
+| `DB_PRISMA_URL`                | yes          | Pooled connection string Prisma connects with |
+| `DB_URL_NON_POOLING`           | yes (Docker) | Direct connection string for migrations       |
+| `UPLOADTHING_TOKEN`            | yes          | Avatar and cover uploads                      |
+| `BOOKS_API_KEY`                | no           | Google Books API key, raises the rate limit   |
+| `NEXT_PUBLIC_POSTHOG_KEY`      | no           | PostHog analytics                             |
+| `NEXT_PUBLIC_POSTHOG_HOST`     | no           | PostHog instance URL                          |
+| `NEXT_PUBLIC_UMAMI_WEBSITE_ID` | no           | Umami analytics website id                    |
+| `NEXT_PUBLIC_UMAMI_SCRIPT_URL` | no           | Umami analytics script URL                    |
 
 ### Docker
 

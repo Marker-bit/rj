@@ -54,7 +54,7 @@ const matchStatuses = {
   HIDDEN: { Icon: EyeOff, label: "Скрыта" },
 };
 
-export function BookForm({
+function BookForm({
   onSuccess,
   isEdit = false,
 }: {
