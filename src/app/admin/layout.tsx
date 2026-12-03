@@ -1,4 +1,4 @@
-import AdminNavBar from "@/components/navigation/admin-navbar";
+import NavBar from "@/components/navigation/navbar";
 import { getBuildInfo } from "@/lib/build-info";
 import { QueryProvider } from "@/components/providers/query-client-provider";
 import { SettingsProvider } from "@/components/settings/settings-dialog";
@@ -42,7 +42,7 @@ export default async function Layout({
       <QueryProvider>
         <SettingsProvider user={Promise.resolve(user)}>
           <div className="flex min-h-screen w-full flex-col">
-            <AdminNavBar auth={auth} build={getBuildInfo()} />
+            <NavBar admin auth={auth} build={getBuildInfo()} />
             {children}
           </div>
         </SettingsProvider>
