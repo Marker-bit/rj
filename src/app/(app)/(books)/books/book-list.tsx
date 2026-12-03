@@ -1,18 +1,12 @@
 "use client";
 
-import {
-  BookMinus,
-  BookOpen,
-  BookOpenCheck,
-  Calendar,
-  SearchIcon,
-} from "lucide-react";
+import { BookMinus, BookOpen, Calendar, SearchIcon } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { BookOrderSelect } from "@/components/book/book-order-select";
 import { BookView } from "@/components/book/book-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -27,16 +21,33 @@ import { sortBooks } from "@/lib/book-order";
 import type { Book } from "@/lib/api-types";
 import { getReadingState } from "@/lib/reading-events";
 
-type StatusFilter = "all" | "planned" | "reading" | "finished";
+// Finished books live in History, so this list only holds planned and
+// in-progress books.
+type StatusFilter = "all" | "planned" | "reading";
+const statusFilters: readonly StatusFilter[] = ["all", "planned", "reading"];
+const STATUS_FILTER_KEY = "bookStatusFilter";
+// Removed "hide not started books" checkbox; it is now the "reading" status.
+const LEGACY_NOT_STARTED_KEY = "notStarted";
 
 function getBookStatus(book: Book): Exclude<StatusFilter, "all"> {
-  const { latest, progressPages } = getReadingState(book.readEvents);
-  if (!latest) return "planned";
-  return progressPages >= book.pages ? "finished" : "reading";
+  return getReadingState(book.readEvents).latest ? "reading" : "planned";
+}
+
+function readStoredStatusFilter(): StatusFilter | null {
+  try {
+    const stored = localStorage.getItem(STATUS_FILTER_KEY);
+    const status = stored === null ? null : JSON.parse(stored);
+    if (statusFilters.includes(status)) return status;
+    if (localStorage.getItem(LEGACY_NOT_STARTED_KEY) === "true") {
+      return "reading";
+    }
+  } catch {
+    // Storage can be blocked or hold malformed JSON; fall back to the default.
+  }
+  return null;
 }
 
 export function BookList({ books }: { books: Book[] }) {
-  const [notStarted, _setNotStarted] = useState(false);
   const [searchText, setSearchText] = useState("");
   const [sort, setSort] = useBookOrder();
   const [statusFilter, _setStatusFilter] = useState<StatusFilter>("all");
@@ -45,29 +56,20 @@ export function BookList({ books }: { books: Book[] }) {
   >(null);
 
   useEffect(() => {
-    const localStorageNotStarted = localStorage.getItem("notStarted");
-    const localStorageStatusFilter = localStorage.getItem("bookStatusFilter");
-    if (localStorageNotStarted) {
-      _setNotStarted(JSON.parse(localStorageNotStarted));
-    }
-    if (
-      localStorageStatusFilter &&
-      ["all", "planned", "reading", "finished"].includes(
-        JSON.parse(localStorageStatusFilter),
-      )
-    ) {
-      _setStatusFilter(JSON.parse(localStorageStatusFilter));
-    }
+    const stored = readStoredStatusFilter();
+    if (stored) setStatusFilter(stored);
   }, []);
 
-  function setNotStarted(value: boolean) {
-    localStorage.setItem("notStarted", JSON.stringify(value));
-    _setNotStarted(value);
-  }
-
   function setStatusFilter(value: string) {
-    const nextStatus = value as StatusFilter;
-    localStorage.setItem("bookStatusFilter", JSON.stringify(nextStatus));
+    const nextStatus = statusFilters.includes(value as StatusFilter)
+      ? (value as StatusFilter)
+      : "all";
+    try {
+      localStorage.setItem(STATUS_FILTER_KEY, JSON.stringify(nextStatus));
+      localStorage.removeItem(LEGACY_NOT_STARTED_KEY);
+    } catch {
+      // The filter still applies for this visit.
+    }
     _setStatusFilter(nextStatus);
   }
 
@@ -82,29 +84,16 @@ export function BookList({ books }: { books: Book[] }) {
           all: books.length,
           planned: 0,
           reading: 0,
-          finished: 0,
         },
       ),
     [books],
   );
 
   const filteredBooks = useMemo(() => {
-    let nextBooks = books;
-
-    if (notStarted) {
-      nextBooks = nextBooks.filter((book: Book) => {
-        return book.readEvents.length !== 0;
-      });
-    }
-
-    if (statusFilter !== "all") {
-      nextBooks = nextBooks.filter(
-        (book: Book) => getBookStatus(book) === statusFilter,
-      );
-    }
-
-    return nextBooks;
-  }, [books, notStarted, statusFilter]);
+    return statusFilter === "all"
+      ? books
+      : books.filter((book: Book) => getBookStatus(book) === statusFilter);
+  }, [books, statusFilter]);
 
   const sortedBooks = useMemo(
     () => sortBooks(filteredBooks, sort),
@@ -153,53 +142,11 @@ export function BookList({ books }: { books: Book[] }) {
             );
           });
   }, [fuse, searchText, sortedBooks]);
-  const filtersActive = notStarted || statusFilter !== "all";
+  const filtersActive = statusFilter !== "all";
 
   return (
     <div>
       <div className="flex flex-col gap-2">
-        <div className="grid md:grid-cols-2 gap-2">
-          {/* <div className="border-input has-data-[state=checked]:border-primary/50 relative flex w-full items-start gap-2 rounded-md border p-4 shadow-xs outline-none">
-            <Checkbox
-              id="readBooks"
-              aria-describedby="readBooks-description"
-              checked={readBooks}
-              onCheckedChange={setReadBooks}
-            />
-            <div className="grid grow gap-2">
-              <Label htmlFor="readBooks">Скрывать прочитанные книги</Label>
-              <p
-                id="readBooks-description"
-                className="text-muted-foreground text-xs"
-              >
-                Включите, чтобы прочитанные вами книги не отображались в списке.
-              </p>
-            </div>
-          </div> */}
-          <label
-            htmlFor="notStarted"
-            className="border-input has-data-[state=checked]:border-primary/50 relative flex w-full items-start gap-2 rounded-md border p-4 shadow-xs outline-none select-none"
-          >
-            <Checkbox
-              id="notStarted"
-              aria-describedby="notStarted-description"
-              checked={notStarted}
-              onCheckedChange={setNotStarted}
-            />
-            <div className="grid grow gap-2">
-              <div className="text-sm font-medium leading-none">
-                Скрывать неначатые книги
-              </div>
-              <p
-                id="notStarted-description"
-                className="text-muted-foreground text-xs"
-              >
-                Включите, чтобы книги без прочитанных страниц не отображались в
-                списке.
-              </p>
-            </div>
-          </label>
-        </div>
         <div className="flex flex-col sm:flex-row gap-2">
           <form
             className="relative w-full"
@@ -250,10 +197,6 @@ export function BookList({ books }: { books: Book[] }) {
                   <BookOpen size={16} aria-hidden="true" />
                   <span className="truncate">Читаю</span>
                 </SelectItem>
-                <SelectItem value="finished">
-                  <BookOpenCheck size={16} aria-hidden="true" />
-                  <span className="truncate">Прочитанные</span>
-                </SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -272,15 +215,12 @@ export function BookList({ books }: { books: Book[] }) {
                 {statusFilter === "planned" &&
                   `Запланированные: ${statusCounts.planned}`}
                 {statusFilter === "reading" && `Читаю: ${statusCounts.reading}`}
-                {statusFilter === "finished" &&
-                  `Прочитанные: ${statusCounts.finished}`}
               </Badge>
             )}
             <Button
               variant="outline"
               onClick={() => {
                 setSearchText("");
-                setNotStarted(false);
                 setStatusFilter("all");
               }}
               className="md:w-fit"
@@ -303,7 +243,15 @@ export function BookList({ books }: { books: Book[] }) {
             <div className="flex flex-col">
               <div className="font-medium">Ничего не найдено</div>
               <div className="text-sm text-muted-foreground">
-                Попробуйте изменить поиск или сбросить фильтры.
+                Попробуйте изменить поиск или сбросить фильтры. Прочитанные
+                книги находятся в{" "}
+                <Link
+                  href="/books/history"
+                  className="underline underline-offset-4"
+                >
+                  истории
+                </Link>
+                .
               </div>
             </div>
           </div>
