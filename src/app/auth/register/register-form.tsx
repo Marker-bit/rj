@@ -1,15 +1,11 @@
 "use client";
 
+import { AuthConsent, useAuthSubmit } from "../use-auth-submit";
 import { LabeledField } from "@/components/labeled-field";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { toast } from "sonner";
 import type { z } from "zod";
-import { identify } from "@/lib/posthog";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -24,7 +20,6 @@ import { Input } from "@/components/ui/input";
 import { Loader } from "@/components/ui/loader";
 import { useUsernameAvailability } from "@/hooks/use-username-availability";
 import { authPageHref } from "@/lib/auth-return-path";
-import { validateRequest } from "@/lib/validate-request";
 import { registerSchema } from "@/lib/validation/schemas";
 
 export function RegisterForm({ returnTo }: { returnTo: string }) {
@@ -39,49 +34,10 @@ export function RegisterForm({ returnTo }: { returnTo: string }) {
       lastName: "",
     },
   });
-  const router = useRouter();
-
-  useEffect(() => {
-    (async () => {
-      const { user } = await validateRequest();
-      if (user) {
-        router.replace(returnTo);
-      }
-    })();
-  }, [router, returnTo]);
-
-  const userMutation = useMutation({
-    mutationFn: async (values: z.infer<typeof registerSchema>) => {
-      const res = await fetch("/api/auth/register", {
-        body: JSON.stringify(values),
-        method: "POST",
-      });
-      if (res.ok) {
-        try {
-          const data = await res.json();
-          await identify(data.id);
-        } catch (error) {
-          console.error("Failed to identify user with PostHog:", error);
-        }
-        router.replace(returnTo);
-      } else {
-        const data = await res.json();
-        if (data.error) {
-          toast.error("Возникла проблема при регистрации", {
-            description: data.error,
-          });
-          return;
-        }
-        throw new Error("Authentication request failed");
-      }
-    },
-    onError: () => {
-      toast.error("Возникла проблема при регистрации", {
-        description:
-          "Не удалось связаться с сервером. Проверьте подключение и попробуйте ещё раз.",
-      });
-    },
-    meta: { errorHandled: true },
+  const userMutation = useAuthSubmit({
+    endpoint: "/api/auth/register",
+    returnTo,
+    errorTitle: "Возникла проблема при регистрации",
   });
 
   function onSubmit(values: z.infer<typeof registerSchema>) {
@@ -152,22 +108,7 @@ export function RegisterForm({ returnTo }: { returnTo: string }) {
             </Link>
           </Button>
         </div>
-        <p className="text-xs">
-          При регистрации вы соглашаетесь с{" "}
-          <Link
-            href="/privacy-policy"
-            className="text-blue-500 underline underline-offset-2"
-          >
-            политикой конфиденциальности
-          </Link>{" "}
-          и с{" "}
-          <Link
-            href="/terms-of-service"
-            className="text-blue-500 underline underline-offset-2"
-          >
-            условиями использования
-          </Link>
-        </p>
+        <AuthConsent action="регистрации" />
       </form>
     </Form>
   );
