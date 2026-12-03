@@ -1,33 +1,17 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { Group, GroupBook } from "@/generated/prisma/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Edit, Loader, Trash } from "lucide-react";
-import Image from "next/image";
+import { Edit, Loader } from "lucide-react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { z } from "zod";
+import { BookCoverField, BookTextFields } from "@/components/book/book-fields";
+import type { z } from "zod";
+import { groupBookSchema } from "@/lib/validation/schemas";
 import { DrawerDialog } from "@/components/ui/drawer-dialog";
 import { Button } from "../../ui/button";
 import { DialogHeader, DialogTitle } from "../../ui/dialog";
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "../../ui/form";
-import { Input } from "../../ui/input";
-import { Textarea } from "../../ui/textarea";
-import { UploadButton } from "../../uploadthing";
+import { Form } from "../../ui/form";
 import { revalidate } from "@/lib/actions/revalidate";
-
-const bookSchema = z.object({
-  title: z.string().min(1),
-  author: z.string().min(1),
-  pages: z.coerce.number<number>().min(1),
-  description: z.string().optional(),
-  coverUrl: z.string().optional(),
-});
 
 export function EditGroupBookModal({
   open,
@@ -41,8 +25,9 @@ export function EditGroupBookModal({
   };
 }) {
   const queryClient = useQueryClient();
-  const form = useForm<z.input<typeof bookSchema>>({
-    resolver: zodResolver(bookSchema),
+  const [uploading, setUploading] = useState(false);
+  const form = useForm<z.input<typeof groupBookSchema>>({
+    resolver: zodResolver(groupBookSchema),
     defaultValues: {
       title: book.title,
       author: book.author,
@@ -53,7 +38,7 @@ export function EditGroupBookModal({
   });
 
   const editMutation = useMutation({
-    mutationFn: (values: z.input<typeof bookSchema>) =>
+    mutationFn: (values: z.input<typeof groupBookSchema>) =>
       fetch(`/api/groups/${book.group.id}/books/${book.id}/`, {
         method: "PATCH",
         body: JSON.stringify(values),
@@ -69,7 +54,7 @@ export function EditGroupBookModal({
     },
   });
 
-  async function onSubmit(values: z.input<typeof bookSchema>) {
+  async function onSubmit(values: z.input<typeof groupBookSchema>) {
     await editMutation.mutateAsync(values);
     setOpen(false);
   }
@@ -83,109 +68,14 @@ export function EditGroupBookModal({
       </DialogHeader>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-2">
-          <FormField
-            control={form.control}
-            name="coverUrl"
-            render={({ field }) => (
-              <FormItem>
-                {field.value ? (
-                  <div className="relative w-fit">
-                    <Image
-                      src={field.value}
-                      width={500}
-                      height={500}
-                      className="h-52 w-auto rounded-md"
-                      alt="cover"
-                    />
-                    <div className="absolute right-0 top-2 flex translate-x-1/2 flex-col gap-2">
-                      <Button
-                        size="icon"
-                        className="size-fit p-1"
-                        variant="outline"
-                        onClick={() => field.onChange("")}
-                        type="button"
-                      >
-                        <Trash className="size-4" />
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    <UploadButton
-                      endpoint="bookCover"
-                      content={{
-                        button: "Обложка",
-                        allowedContent: "Картинка (до 8МБ)",
-                      }}
-                      onClientUploadComplete={(res) => {
-                        field.onChange(res[0].ufsUrl);
-                      }}
-                      onUploadError={(error: Error) => {
-                        console.error(error);
-                      }}
-                      className="ut-button:bg-blue-500 ut-button:px-4"
-                    />
-                  </div>
-                )}
-                <FormMessage />
-              </FormItem>
-            )}
+          <BookCoverField
+            uploading={uploading}
+            onUploadingChange={setUploading}
           />
-          <FormField
-            control={form.control}
-            name="title"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Название</FormLabel>
-                <FormControl>
-                  <Input {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="author"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Автор</FormLabel>
-                <FormControl>
-                  <Input {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="pages"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Кол-во страниц</FormLabel>
-                <FormControl>
-                  <Input {...field} type="number" />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="description"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Описание</FormLabel>
-                <FormControl>
-                  <Textarea {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+          <BookTextFields />
           <Button
             type="submit"
-            disabled={editMutation.isPending}
+            disabled={editMutation.isPending || uploading}
             className="gap-2"
           >
             {editMutation.isPending ? (

@@ -1,46 +1,30 @@
 "use client";
 
-import { standardSchemaResolver } from "@hookform/resolvers/standard-schema";
-import { Loader, Plus, Trash } from "lucide-react";
-import Image from "next/image";
+import { BookCoverField, BookTextFields } from "@/components/book/book-fields";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Loader, Plus } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { groupBookSchema } from "@/lib/validation/schemas";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DrawerDialog } from "@/components/ui/drawer-dialog";
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { UploadButton } from "@/components/uploadthing";
+import { Form } from "@/components/ui/form";
 import { revalidate } from "@/lib/actions/revalidate";
-
-const bookSchema = z.object({
-  title: z.string().min(1),
-  author: z.string().min(1),
-  pages: z.number().min(1),
-  description: z.string().optional(),
-  coverUrl: z.string().optional(),
-});
 
 export function SuggestBook({ groupId }: { groupId: string }) {
   const [open, setOpen] = useState(false);
-  const form = useForm<z.infer<typeof bookSchema>>({
-    resolver: standardSchemaResolver(bookSchema),
+  const form = useForm<z.input<typeof groupBookSchema>>({
+    resolver: zodResolver(groupBookSchema),
     defaultValues: { title: "", author: "", description: "", coverUrl: "" },
   });
 
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
-  async function onSubmit(values: z.infer<typeof bookSchema>) {
+  async function onSubmit(values: z.input<typeof groupBookSchema>) {
     setLoading(true);
     try {
       const response = await fetch(`/api/groups/${groupId}/suggest`, {
@@ -81,116 +65,13 @@ export function SuggestBook({ groupId }: { groupId: string }) {
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-2">
-            <FormField
-              control={form.control}
-              name="coverUrl"
-              render={({ field }) => (
-                <FormItem>
-                  {field.value ? (
-                    <div className="relative w-fit">
-                      <Image
-                        src={field.value}
-                        width={500}
-                        height={500}
-                        className="h-52 w-auto rounded-md"
-                        alt="cover"
-                      />
-                      <div className="absolute right-0 top-2 flex translate-x-1/2 flex-col gap-2">
-                        <Button
-                          size="icon"
-                          className="size-fit p-1"
-                          variant="outline"
-                          onClick={() => field.onChange("")}
-                          type="button"
-                        >
-                          <Trash className="size-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2">
-                      <UploadButton
-                        endpoint="bookCover"
-                        content={{
-                          button: "Обложка",
-                          allowedContent: "Картинка (до 8МБ)",
-                        }}
-                        onClientUploadComplete={(res) => {
-                          field.onChange(res[0].url);
-                        }}
-                        onUploadError={(error: Error) => {
-                          alert(`ERROR! ${error.message}`);
-                        }}
-                        appearance={{
-                          allowedContent: "text-black/70 dark:text-white/70",
-                        }}
-                      />
-                    </div>
-                  )}
-                  <FormMessage />
-                </FormItem>
-              )}
+            <BookCoverField
+              uploading={uploading}
+              onUploadingChange={setUploading}
+              uploadClassName="ut-button:px-4"
             />
-            <FormField
-              control={form.control}
-              name="title"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Название</FormLabel>
-                  <FormControl>
-                    <Input {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="author"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Автор</FormLabel>
-                  <FormControl>
-                    <Input {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="pages"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Кол-во страниц</FormLabel>
-                  <FormControl>
-                    <Input
-                      {...field}
-                      value={field.value ?? ""}
-                      onChange={(event) =>
-                        field.onChange(event.target.valueAsNumber)
-                      }
-                      type="number"
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="description"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Описание</FormLabel>
-                  <FormControl>
-                    <Textarea {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <Button type="submit" disabled={loading}>
+            <BookTextFields />
+            <Button type="submit" disabled={loading || uploading}>
               {loading ? <Loader className="animate-spin" /> : <Plus />}
               Предложить
             </Button>

@@ -46,6 +46,15 @@ export const submittedPageNumber = z
   .transform(Number)
   .pipe(positivePageNumber);
 
+/** Book fields shared by group books and group suggestions (client forms). */
+export const groupBookSchema = z.object({
+  title: z.string().min(1),
+  author: z.string().min(1),
+  pages: z.coerce.number<number>().min(1),
+  description: z.string().optional(),
+  coverUrl: z.string().optional(),
+});
+
 export const bookSchema = z.object({
   title: z.string().min(1),
   author: z.string().min(1),
