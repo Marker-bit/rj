@@ -1,10 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { validateRequest } from "@/lib/server-validate-request";
+import { authed } from "@/lib/api-route";
 
-export async function GET(_req: NextRequest) {
-  const { user } = await validateRequest();
-  if (!user) return new NextResponse("Unauthorized", { status: 401 });
+export const GET = authed(async ({ user }) => {
   const userData = await db.user.findUnique({
     where: {
       id: user.id,
@@ -15,4 +13,4 @@ export async function GET(_req: NextRequest) {
     },
   });
   return NextResponse.json(userData);
-}
+});

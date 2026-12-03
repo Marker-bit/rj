@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { validateRequest } from "@/lib/server-validate-request";
+import { fail } from "@/lib/api-route";
 
 export async function POST(
   _req: NextRequest,
@@ -22,17 +23,11 @@ export async function POST(
   });
 
   if (!user) {
-    return NextResponse.json(
-      { error: "Пользователь не найден" },
-      { status: 404 },
-    );
+    return fail("Пользователь не найден", 404);
   }
 
   if (user.id === currentUser.id) {
-    return NextResponse.json(
-      { error: "Нельзя подписаться на себя" },
-      { status: 400 },
-    );
+    return fail("Нельзя подписаться на себя", 400);
   }
 
   await db.follow.create({
@@ -65,10 +60,7 @@ export async function DELETE(
   });
 
   if (!user) {
-    return NextResponse.json(
-      { error: "Пользователь не найден" },
-      { status: 404 },
-    );
+    return fail("Пользователь не найден", 404);
   }
 
   await db.follow.deleteMany({

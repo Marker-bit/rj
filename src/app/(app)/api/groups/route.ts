@@ -1,16 +1,9 @@
 import { GroupMemberRole } from "@/generated/prisma/enums";
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { validateRequest } from "@/lib/server-validate-request";
+import { authed } from "@/lib/api-route";
 
-export async function POST(req: NextRequest) {
-  const { user } = await validateRequest();
-  if (!user) {
-    return new NextResponse("Unauthorized", {
-      status: 401,
-    });
-  }
-
+export const POST = authed(async ({ req, user }) => {
   const data = await req.json();
   const { title } = data;
   const group = await db.group.create({
@@ -26,4 +19,4 @@ export async function POST(req: NextRequest) {
     },
   });
   return NextResponse.json(group);
-}
+});

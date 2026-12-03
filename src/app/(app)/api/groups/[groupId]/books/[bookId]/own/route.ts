@@ -1,68 +1,48 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { validateRequest } from "@/lib/server-validate-request";
+import { authed } from "@/lib/api-route";
 
-export async function POST(
-  _req: NextRequest,
-  props: { params: Promise<{ groupId: string; bookId: string }> },
-) {
-  const params = await props.params;
-  const { user } = await validateRequest();
-
-  if (!user) {
-    return new NextResponse("Unauthorized", {
-      status: 401,
+export const POST = authed<{ groupId: string; bookId: string }>(
+  async ({ user, params }) => {
+    const groupBook = await db.groupBook.findFirstOrThrow({
+      where: {
+        groupId: params.groupId,
+        id: params.bookId,
+      },
     });
-  }
 
-  const groupBook = await db.groupBook.findFirstOrThrow({
-    where: {
-      groupId: params.groupId,
-      id: params.bookId,
-    },
-  });
-
-  const createdBook = await db.book.create({
-    data: {
-      title: groupBook.title,
-      pages: groupBook.pages,
-      author: groupBook.author,
-      coverUrl: groupBook.coverUrl,
-      description: groupBook.description,
-      groupBookId: groupBook.id,
-      userId: user.id,
-    },
-  });
-
-  return NextResponse.json(createdBook);
-}
-
-export async function DELETE(
-  _req: NextRequest,
-  props: { params: Promise<{ groupId: string; bookId: string }> },
-) {
-  const params = await props.params;
-  const { user } = await validateRequest();
-
-  if (!user) {
-    return new NextResponse("Unauthorized", {
-      status: 401,
+    const createdBook = await db.book.create({
+      data: {
+        title: groupBook.title,
+        pages: groupBook.pages,
+        author: groupBook.author,
+        coverUrl: groupBook.coverUrl,
+        description: groupBook.description,
+        groupBookId: groupBook.id,
+        userId: user.id,
+      },
     });
-  }
 
-  const groupBook = await db.groupBook.findFirstOrThrow({
-    where: {
-      groupId: params.groupId,
-      id: params.bookId,
-    },
-  });
+    return NextResponse.json(createdBook);
+  },
+);
 
-  await db.book.deleteMany({
-    where: {
-      groupBookId: groupBook.id,
-      userId: user.id,
-    },
-  });
+export const DELETE = authed<{ groupId: string; bookId: string }>(
+  async ({ user, params }) => {
+    const groupBook = await db.groupBook.findFirstOrThrow({
+      where: {
+        groupId: params.groupId,
+        id: params.bookId,
+      },
+    });
 
-  return NextResponse.json({ success: true }, { status: 200 });
-}
+    await db.book.deleteMany({
+      where: {
+        groupBookId: groupBook.id,
+        userId: user.id,
+      },
+    });
+
+    return NextResponse.json({ success: true }, { status: 200 });
+  },
+);

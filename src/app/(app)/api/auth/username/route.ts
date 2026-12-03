@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { fail } from "@/lib/api-route";
 
 export async function GET(req: NextRequest) {
   const ip =
@@ -10,12 +11,7 @@ export async function GET(req: NextRequest) {
     windowMs: 60 * 1000,
   });
   if (!rateLimit.ok) {
-    return NextResponse.json(
-      {
-        error: "Слишком много попыток",
-      },
-      { status: 429 },
-    );
+    return fail("Слишком много попыток", 429);
   }
 
   const username = req.nextUrl.searchParams.get("username");

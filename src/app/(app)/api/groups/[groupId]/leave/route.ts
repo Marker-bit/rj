@@ -1,21 +1,9 @@
 import { GroupMemberRole } from "@/generated/prisma/enums";
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { validateRequest } from "@/lib/server-validate-request";
+import { authed, fail } from "@/lib/api-route";
 
-export async function POST(
-  _req: NextRequest,
-  props: { params: Promise<{ groupId: string }> },
-) {
-  const params = await props.params;
-  const { user } = await validateRequest();
-
-  if (!user) {
-    return new NextResponse("Unauthorized", {
-      status: 401,
-    });
-  }
-
+export const POST = authed<{ groupId: string }>(async ({ user, params }) => {
   const group = await db.group.findUnique({
     where: {
       id: params.groupId,
@@ -31,20 +19,14 @@ export async function POST(
   });
 
   if (!group) {
-    return NextResponse.json(
-      { error: "Не существует группы или вы не состоите в ней" },
-      { status: 404 },
-    );
+    return fail("Не существует группы или вы не состоите в ней", 404);
   }
 
   if (
     group.members.find((member) => member.userId === user.id)?.role ===
     GroupMemberRole.CREATOR
   ) {
-    return NextResponse.json(
-      { error: "Вы не можете покинуть группу создателем" },
-      { status: 400 },
-    );
+    return fail("Вы не можете покинуть группу создателем", 400);
   }
 
   await db.groupMember.deleteMany({
@@ -55,4 +37,4 @@ export async function POST(
   });
 
   return NextResponse.json({ message: "Вы покинули группу" });
-}
+});
