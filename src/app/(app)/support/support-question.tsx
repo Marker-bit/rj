@@ -33,17 +33,6 @@ export default function SupportQuestionCard({
 
   return (
     <div className="group relative flex w-full flex-col items-start overflow-hidden rounded-xl border p-4">
-      {/* <div className="flex items-center gap-2 text-muted-foreground">
-        от
-        <Image
-          src={currentUser.avatarUrl}
-          alt="avatar"
-          width={30}
-          height={30}
-          className="rounded-full"
-        />
-        вас
-      </div> */}
       <div className="flex w-full flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0 break-words text-xl font-bold">
           {question.title}
@@ -58,7 +47,6 @@ export default function SupportQuestionCard({
       <div className="text-xs text-muted-foreground">
         создан {formatRelative(question.date, new Date(), { locale: ru })}
       </div>
-      {/* {question.answers.length > 0 && ( */}
       <Button
         variant="outline"
         size="sm"
@@ -81,7 +69,6 @@ export default function SupportQuestionCard({
           </Badge>
         )}
       </Button>
-      {/* )} */}
       <div
         className={cn(
           "grid w-full transition-all duration-200",

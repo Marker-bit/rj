@@ -5,6 +5,7 @@ import { lucia } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { validateRequest } from "@/lib/server-validate-request";
+import { fail } from "@/lib/api-route";
 
 export async function POST(request: NextRequest) {
   const data = await request.json();
@@ -18,21 +19,11 @@ export async function POST(request: NextRequest) {
     { limit: 5, windowMs: 15 * 60 * 1000 },
   );
   if (!rateLimit.ok) {
-    return NextResponse.json(
-      {
-        error: "Слишком много попыток",
-      },
-      { status: 429 },
-    );
+    return fail("Слишком много попыток", 429);
   }
 
   if (typeof username !== "string" || typeof password !== "string") {
-    return NextResponse.json(
-      {
-        error: "Неправильный логин или пароль",
-      },
-      { status: 400 },
-    );
+    return fail("Неправильный логин или пароль", 400);
   }
 
   const user = await db.user.findFirst({
@@ -54,25 +45,11 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({ id: user.id }, { status: 200 });
     } else {
-      return NextResponse.json(
-        {
-          error: "Неправильный логин или пароль",
-        },
-        {
-          status: 400,
-        },
-      );
+      return fail("Неправильный логин или пароль", 400);
     }
   }
 
-  return NextResponse.json(
-    {
-      error: "Неправильный логин или пароль",
-    },
-    {
-      status: 400,
-    },
-  );
+  return fail("Неправильный логин или пароль", 400);
 }
 
 export async function DELETE(_request: NextRequest) {

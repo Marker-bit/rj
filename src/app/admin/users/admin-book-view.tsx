@@ -58,8 +58,6 @@ export default function AdminBookView({ book }: { book: Book }) {
 
           <div className="text-muted-foreground flex items-center gap-2 text-xs">
             <span>Создана {dateToString(book.createdAt)}</span>
-            {/* <span>·</span>
-            <span></span> */}
           </div>
         </div>
       </HoverCardContent>

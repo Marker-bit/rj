@@ -5,10 +5,6 @@ export type BookOrder = "percent" | "activity";
 export type BookListOrder = BookOrder | "oldest" | "title";
 export const defaultBookOrder: BookOrder = "percent";
 
-export function isBookOrder(value: unknown): value is BookOrder {
-  return value === "percent" || value === "activity";
-}
-
 type BookForOrdering = {
   id: string;
   title: string;

@@ -1,6 +1,6 @@
 export type Area = { x: number; y: number; width: number; height: number };
 
-export const createImage = (url: string): Promise<HTMLImageElement> =>
+const createImage = (url: string): Promise<HTMLImageElement> =>
   new Promise((resolve, reject) => {
     const image = new Image();
     image.addEventListener("load", () => resolve(image));
@@ -51,14 +51,4 @@ export async function getCroppedImg(
     console.error("Error in getCroppedImg:", error);
     return null;
   }
-}
-
-export function blobToDataURL(blob: Blob): Promise<string> {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (_e) => resolve(reader.result as string);
-    reader.onerror = (_e) => reject(reader.error);
-    reader.onabort = (_e) => reject(new Error("Read aborted"));
-    reader.readAsDataURL(blob);
-  });
 }

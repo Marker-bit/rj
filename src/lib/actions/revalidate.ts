@@ -28,7 +28,7 @@ const dynamicPagePaths: Partial<Record<keyof typeof pagePaths, string[]>> = {
   admin: ["/admin/users/[userId]", "/admin/support/[questionId]"],
 };
 
-export type RevalidationScope = keyof typeof pagePaths;
+type RevalidationScope = keyof typeof pagePaths;
 
 export async function revalidate(scope: RevalidationScope) {
   if (scope === "books") revalidatePath("/", "layout");

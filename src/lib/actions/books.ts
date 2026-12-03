@@ -98,17 +98,6 @@ export async function createBook(
     throw error;
   }
 }
-
-export async function deleteBook(bookId: string) {
-  const { user } = await validateRequest();
-
-  if (!user) {
-    throw new Error("Unauthorized");
-  }
-
-  await db.book.delete({ where: { id: bookId, userId: user.id } });
-}
-
 export async function setBookColor(bookId: string, color: BackgroundColor) {
   const { user } = await validateRequest();
 

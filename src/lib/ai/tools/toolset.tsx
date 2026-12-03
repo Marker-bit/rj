@@ -23,7 +23,6 @@ export const toolSetForUser = (user: User) => ({
         ),
     }),
     execute: async ({ orderBy }) => {
-      // await new Promise((resolve) => setTimeout(resolve, 10000));
       const books = await fetchBooks(user.id, {
         orderBy: orderBy,
         all: true,
@@ -393,7 +392,6 @@ export const toolSetForUser = (user: User) => ({
     description: "Посмотреть все коллекции пользователя",
     inputSchema: z.object({}),
     execute: async () => {
-      // await new Promise((resolve) => setTimeout(resolve, 10000));
       const collections = await db.collection.findMany({
         where: {
           userId: user.id,

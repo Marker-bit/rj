@@ -1,12 +1,12 @@
 import z from "zod";
 
-export type GoogleBooksVolumesResponse = {
+type GoogleBooksVolumesResponse = {
   kind: "books#volumes";
   items?: GoogleBooksVolume[];
   totalItems: number;
 };
 
-export type GoogleBooksVolume = {
+type GoogleBooksVolume = {
   kind: "books#volume";
   id: string;
   etag: string;

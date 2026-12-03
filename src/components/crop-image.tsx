@@ -58,9 +58,6 @@ export function CropImage({
         <DialogHeader>
           <DialogTitle>Выберите часть аватара</DialogTitle>
         </DialogHeader>
-        {/* <div>
-          <input type="file" accept="image/*" onChange={onSelectFile} />
-        </div> */}
         {!!imgSrc && (
           <div data-vaul-no-drag>
             <Cropper
@@ -76,28 +73,6 @@ export function CropImage({
           </div>
         )}
         <Button onClick={handleCrop}>Сохранить</Button>
-        {/* {!!completedCrop && (
-          <>
-            <div>
-              <canvas ref={previewCanvasRef} className="hidden" />
-            </div>
-            <div>
-              <Button onClick={onDownloadCropClick}>Сохранить</Button>
-              <a
-                href="#hidden"
-                ref={hiddenAnchorRef}
-                download
-                style={{
-                  position: "absolute",
-                  top: "-200vh",
-                  visibility: "hidden",
-                }}
-              >
-                Hidden download
-              </a>
-            </div>
-          </>
-        )} */}
       </DialogContent>
     </Dialog>
   );

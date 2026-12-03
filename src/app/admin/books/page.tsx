@@ -2,7 +2,7 @@ import { clampPage } from "@/lib/clamp-page";
 import { db } from "@/lib/db";
 import { publicUserSelect } from "@/lib/user-select";
 import { declOfNum } from "@/lib/utils";
-import BookPagination from "./pagination";
+import AdminPagination from "../pagination";
 import BookTable from "./table";
 
 export default async function Page(props: {
@@ -41,7 +41,7 @@ export default async function Page(props: {
         </p>
       </div>
       <BookTable books={books} />
-      <BookPagination currentPage={page} totalPages={totalPages} />
+      <AdminPagination currentPage={page} totalPages={totalPages} />
     </div>
   );
 }

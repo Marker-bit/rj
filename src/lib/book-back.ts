@@ -5,7 +5,7 @@ const BACK_TARGETS = {
   books: "/books",
 } as const;
 
-export type BookBackSource = keyof typeof BACK_TARGETS | `tag:${string}`;
+type BookBackSource = keyof typeof BACK_TARGETS | `tag:${string}`;
 
 export function bookTagHref(tagId: string): string {
   return `/books/tags/${encodeURIComponent(tagId)}`;

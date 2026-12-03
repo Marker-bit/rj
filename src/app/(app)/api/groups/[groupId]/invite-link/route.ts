@@ -1,7 +1,7 @@
 import { GroupMemberRole } from "@/generated/prisma/enums";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { validateRequest } from "@/lib/server-validate-request";
+import { authed, fail } from "@/lib/api-route";
 
 async function generateInviteLinkId(): Promise<string> {
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
@@ -10,13 +10,7 @@ async function generateInviteLinkId(): Promise<string> {
   return existingLink ? generateInviteLinkId() : id;
 }
 
-export async function POST(
-  _request: Request,
-  props: { params: Promise<{ groupId: string }> },
-) {
-  const params = await props.params;
-  const { user } = await validateRequest();
-  if (!user) return new NextResponse("Unauthorized", { status: 401 });
+export const POST = authed<{ groupId: string }>(async ({ user, params }) => {
   const group = await db.group.findFirst({
     where: {
       id: params.groupId,
@@ -34,16 +28,11 @@ export async function POST(
     },
   });
 
-  if (!group)
-    return NextResponse.json(
-      { error: "Не существует группы" },
-      { status: 404 },
-    );
+  if (!group) return fail("Не существует группы", 404);
 
   const id = await generateInviteLinkId();
   const member = group.members.find((m) => m.userId === user.id);
-  if (!member)
-    return NextResponse.json({ error: "Не в группе" }, { status: 401 });
+  if (!member) return fail("Не в группе", 401);
   await db.groupInviteLink.create({
     data: {
       id,
@@ -52,4 +41,4 @@ export async function POST(
     },
   });
   return NextResponse.json({ id });
-}
+});

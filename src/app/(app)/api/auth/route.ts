@@ -4,16 +4,10 @@ import { USERNAME_MESSAGE, USERNAME_REGEX } from "@/lib/api-validate";
 import { lucia } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { validateRequest } from "@/lib/server-validate-request";
+import { authed, fail } from "@/lib/api-route";
 
-export async function PATCH(request: NextRequest) {
-  const { user } = await validateRequest();
-  if (!user) {
-    return new NextResponse("Not Authorized", {
-      status: 401,
-    });
-  }
-
-  const d = await request.json();
+export const PATCH = authed(async ({ req, user }) => {
+  const d = await req.json();
 
   if (d.firstName !== null && d.length < 3) {
     return NextResponse.json({
@@ -43,12 +37,7 @@ export async function PATCH(request: NextRequest) {
   });
 
   if (existingUser && existingUser.id !== user.id) {
-    return NextResponse.json(
-      {
-        error: "Пользователь с таким именем уже существует",
-      },
-      { status: 400 },
-    );
+    return fail("Пользователь с таким именем уже существует", 400);
   }
   const updatedUser = await db.user.update({
     where: {
@@ -68,7 +57,7 @@ export async function PATCH(request: NextRequest) {
   });
 
   return NextResponse.json(updatedUser);
-}
+});
 
 export async function DELETE(_request: NextRequest) {
   const { session } = await validateRequest();

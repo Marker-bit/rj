@@ -10,10 +10,6 @@ export const registerSchema = z.object({
       "Имя пользователя должно быть буквенно-цифровой строкой, которая может включать в себя _, . и -, длиной от 3 до 15 символов.",
     ),
   password: z.string().min(8, "Пароль должен содержать минимум 8 символов"),
-  // .regex(
-  //   /^(?=.*?[A-Z])(?=.*?[a-z])(?=.*?[0-9])(?=.*?[#?!@$ %^&.*-]).{8,}$/,
-  //   "Пароль должен содержать минимум 8 символов, по крайней мере одну заглавную английскую букву, одну строчную английскую букву, одну цифру и один специальный символ"
-  // )
   firstName: z
     .string({
       error: "Имя обязательно",
@@ -45,6 +41,15 @@ export const submittedPageNumber = z
   .union([z.number(), z.string()])
   .transform(Number)
   .pipe(positivePageNumber);
+
+/** Book fields shared by group books and group suggestions (client forms). */
+export const groupBookSchema = z.object({
+  title: z.string().min(1),
+  author: z.string().min(1),
+  pages: z.coerce.number<number>().min(1),
+  description: z.string().optional(),
+  coverUrl: z.string().optional(),
+});
 
 export const bookSchema = z.object({
   title: z.string().min(1),

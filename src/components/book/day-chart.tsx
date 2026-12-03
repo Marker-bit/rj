@@ -9,9 +9,6 @@ import {
   ChartTooltipContent,
 } from "@/components/ui/chart";
 import { dateToString } from "@/lib/date";
-
-export const description = "A bar chart";
-
 const chartConfig = {
   pagesRead: {
     label: "Страниц прочитано",

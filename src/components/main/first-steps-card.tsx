@@ -15,7 +15,7 @@ import {
   CardTitle,
 } from "../ui/card";
 
-export type FirstStep = {
+type FirstStep = {
   id: string;
   text: string;
   href?: string;

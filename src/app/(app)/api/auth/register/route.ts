@@ -6,19 +6,13 @@ import { db } from "@/lib/db";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { validateRequest } from "@/lib/server-validate-request";
 import { registerSchema } from "@/lib/validation/schemas";
+import { fail } from "@/lib/api-route";
 
 export async function POST(request: NextRequest) {
   const { user: currentUser } = await validateRequest();
 
   if (currentUser) {
-    return NextResponse.json(
-      {
-        error: "Вы уже зарегистрированы",
-      },
-      {
-        status: 400,
-      },
-    );
+    return fail("Вы уже зарегистрированы", 400);
   }
   const data = await request.json();
 
@@ -40,12 +34,7 @@ export async function POST(request: NextRequest) {
     windowMs: 60 * 60 * 1000,
   });
   if (!rateLimit.ok) {
-    return NextResponse.json(
-      {
-        error: "Слишком много попыток",
-      },
-      { status: 429 },
-    );
+    return fail("Слишком много попыток", 429);
   }
 
   const { username, password, firstName, lastName } = parsed.data;
@@ -57,36 +46,8 @@ export async function POST(request: NextRequest) {
     },
   });
   if (user) {
-    return NextResponse.json(
-      {
-        error: "Пользователь с таким именем уже существует",
-      },
-      { status: 400 },
-    );
+    return fail("Пользователь с таким именем уже существует", 400);
   }
-
-  // const avatar = createAvatar(shapes, {
-  //   seed: username,
-  //   size: 100,
-  // })
-
-  // const png = avatar.png()
-  // const buffer = await png.toArrayBuffer()
-
-  // const resp = await fetch("/api/uploadthing/uploadFiles", {
-  //   method: "POST",
-  //   body: JSON.stringify({
-  //     files: [
-  //       {
-  //         name: "avatar.png",
-  //         type: "image/png",
-  //         buffer: buffer,
-  //       },
-  //     ],
-  //   }),
-  // })
-
-  // const files = await utapi.uploadFiles(new File([buffer], "avatar.png"))
 
   const createdUser = await db.user.create({
     data: {
@@ -95,7 +56,6 @@ export async function POST(request: NextRequest) {
       active: true,
       firstName: firstName,
       lastName: lastName,
-      // avatarUrl: files.data?.url,
     },
   });
 

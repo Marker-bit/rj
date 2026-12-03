@@ -1,4 +1,4 @@
-import { BookCopyIcon, BookIcon, ListOrderedIcon } from "lucide-react";
+import { BookCopyIcon, ListOrderedIcon } from "lucide-react";
 import { BookView } from "@/components/agent/book-view";
 import type { ToolOutputView, ToolView } from "@/lib/ai/tools/types";
 import { declOfNum } from "@/lib/utils";

@@ -98,9 +98,6 @@ const BookReadInfo = nextDynamic(() => import("./book-read-info"), {
   ssr: false,
 });
 import { revalidate } from "@/lib/actions/revalidate";
-
-export const dynamic = "force-dynamic";
-
 export type BookDialog =
   | "info"
   | "description"

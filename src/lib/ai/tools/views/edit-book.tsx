@@ -40,7 +40,7 @@ const statuses: Record<BookStatus, string> = {
   HIDDEN: "скрыта",
 };
 
-export type FieldChange =
+type FieldChange =
   | {
       kind: "changed";
       field: { title: string; value: string };
@@ -49,7 +49,7 @@ export type FieldChange =
   | { kind: "removed"; field: { title: string; value: string } }
   | { kind: "added"; field: { title: string; value: string } };
 
-export function EditBookFields({ changes }: { changes: FieldChange[] }) {
+function EditBookFields({ changes }: { changes: FieldChange[] }) {
   if (changes.length === 0) {
     return null;
   }

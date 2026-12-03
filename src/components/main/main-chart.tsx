@@ -71,9 +71,6 @@ export default function MainChart() {
             <SelectItem value="30d" className="rounded-lg">
               30 дней
             </SelectItem>
-            {/* <SelectItem value="7d" className="rounded-lg">
-              7 дней
-            </SelectItem> */}
           </SelectContent>
         </Select>
         <ButtonGroup>

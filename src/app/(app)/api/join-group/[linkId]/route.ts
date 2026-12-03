@@ -1,16 +1,9 @@
 import { GroupMemberRole } from "@/generated/prisma/enums";
-import { type NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { validateRequest } from "@/lib/server-validate-request";
+import { authed } from "@/lib/api-route";
 
-export async function POST(
-  _req: NextRequest,
-  props: { params: Promise<{ linkId: string }> },
-) {
-  const params = await props.params;
-  const { user } = await validateRequest();
-  if (!user) return new NextResponse("Unauthorized", { status: 401 });
-
+export const POST = authed<{ linkId: string }>(async ({ user, params }) => {
   const link = await db.groupInviteLink.findUnique({
     where: {
       id: params.linkId,
@@ -50,4 +43,4 @@ export async function POST(
   });
 
   return NextResponse.json({ groupId: group.id });
-}
+});
