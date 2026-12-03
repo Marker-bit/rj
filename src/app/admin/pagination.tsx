@@ -11,7 +11,7 @@ import {
   PaginationPrevious,
 } from "@/components/ui/pagination";
 
-export default function UserPagination({
+export default function AdminPagination({
   currentPage,
   totalPages,
 }: {
@@ -29,17 +29,6 @@ export default function UserPagination({
 
   return (
     <div className="flex items-center justify-between">
-      {/* {[...Array(totalPages)].map((_, i) => (
-        <button
-          key={i}
-          className={`${
-            currentPage === i + 1 ? "bg-zinc-900 text-white" : "bg-zinc-100"
-          } rounded-lg p-2`}
-          onClick={() => changePage(i + 1)}
-        >
-          {i + 1}
-        </button>
-      ))} */}
       <Pagination>
         <PaginationContent>
           {currentPage > 1 && (

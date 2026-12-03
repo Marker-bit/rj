@@ -1,7 +1,7 @@
 import { clampPage } from "@/lib/clamp-page";
 import { db } from "@/lib/db";
 import { declOfNum } from "@/lib/utils";
-import UserPagination from "./pagination";
+import AdminPagination from "../pagination";
 import UserTable from "./table";
 
 export default async function Page(props: {
@@ -36,7 +36,7 @@ export default async function Page(props: {
         </p>
       </div>
       <UserTable users={users} />
-      <UserPagination currentPage={page} totalPages={totalPages} />
+      <AdminPagination currentPage={page} totalPages={totalPages} />
     </div>
   );
 }
