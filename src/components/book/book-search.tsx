@@ -66,7 +66,7 @@ export function BookSearchStatus({
   );
 }
 
-export function BooksNotFound() {
+export function BooksNotFound({ children }: { children?: React.ReactNode }) {
   return (
     <div className="flex items-center gap-3 rounded-xl border p-4">
       <BookMinus className="size-8 text-muted-foreground" />
@@ -74,6 +74,7 @@ export function BooksNotFound() {
         <div className="font-medium">Ничего не найдено</div>
         <div className="text-sm text-muted-foreground">
           Попробуйте изменить поиск или сбросить фильтры.
+          {children}
         </div>
       </div>
     </div>
