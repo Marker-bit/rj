@@ -1,5 +1,6 @@
 "use client";
 
+import { LabeledField } from "@/components/labeled-field";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { Recommendation } from "@/generated/prisma/browser";
 import { addDays, format } from "date-fns";
@@ -105,81 +106,29 @@ function AddRecommendation({
       <DialogTitle>Добавить рекомендацию</DialogTitle>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-          <FormField
-            control={form.control}
+          <LabeledField
             name="slogan"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Слоган</FormLabel>
-                <FormControl>
-                  <Input placeholder="Эта книга подойдёт..." {...field} />
-                </FormControl>
-                <FormDescription>
-                  Напишите здесь то, что пользователи должны увидеть о книге
-                  сразу.
-                </FormDescription>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
+            label="Слоган"
+            description="Напишите здесь то, что пользователи должны увидеть о книге сразу."
+          >
+            <Input placeholder="Эта книга подойдёт..." />
+          </LabeledField>
+          <LabeledField
             name="bookInfo"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Информация о книге</FormLabel>
-                <FormControl>
-                  <Textarea
-                    placeholder="В этой книге рассказывается о..."
-                    {...field}
-                  />
-                </FormControl>
-                <FormDescription>
-                  Тут нужно написать побольше о сюжете книги, но без спойлеров.
-                </FormDescription>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="title"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Название книги</FormLabel>
-                <FormControl>
-                  <Input placeholder="Война и мир" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="author"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Автор книги</FormLabel>
-                <FormControl>
-                  <Input placeholder="Иван Иванов" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="pages"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Количество страниц в книге</FormLabel>
-                <FormControl>
-                  <Input type="number" placeholder="52" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+            label="Информация о книге"
+            description="Тут нужно написать побольше о сюжете книги, но без спойлеров."
+          >
+            <Textarea placeholder="В этой книге рассказывается о..." />
+          </LabeledField>
+          <LabeledField name="title" label="Название книги">
+            <Input placeholder="Война и мир" />
+          </LabeledField>
+          <LabeledField name="author" label="Автор книги">
+            <Input placeholder="Иван Иванов" />
+          </LabeledField>
+          <LabeledField name="pages" label="Количество страниц в книге">
+            <Input type="number" placeholder="52" />
+          </LabeledField>
           <FormField
             control={form.control}
             name="startsOn"

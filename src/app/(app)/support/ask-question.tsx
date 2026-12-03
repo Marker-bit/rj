@@ -1,5 +1,6 @@
 "use client";
 
+import { LabeledField } from "@/components/labeled-field";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { MessageCircleQuestion } from "lucide-react";
 import { useState } from "react";
@@ -13,14 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { DrawerDialog } from "@/components/ui/drawer-dialog";
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
+import { Form } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Loader } from "@/components/ui/loader";
 import { Textarea } from "@/components/ui/textarea";
@@ -85,32 +79,12 @@ export default function AskQuestion() {
         </DialogHeader>
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
-            <FormField
-              control={form.control}
-              name="title"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Заголовок</FormLabel>
-                  <FormControl>
-                    <Input disabled={loading} className="text-2xl" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="content"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Содержание</FormLabel>
-                  <FormControl>
-                    <Textarea disabled={loading} {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <LabeledField name="title" label="Заголовок">
+              <Input disabled={loading} className="text-2xl" />
+            </LabeledField>
+            <LabeledField name="content" label="Содержание">
+              <Textarea disabled={loading} />
+            </LabeledField>
             <Button
               type="submit"
               disabled={loading}

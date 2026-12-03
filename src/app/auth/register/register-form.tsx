@@ -1,5 +1,6 @@
 "use client";
 
+import { LabeledField } from "@/components/labeled-field";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import Link from "next/link";
@@ -91,32 +92,16 @@ export function RegisterForm({ returnTo }: { returnTo: string }) {
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-2">
         <div className="flex w-full gap-2">
-          <FormField
-            control={form.control}
+          <LabeledField
             name="firstName"
-            render={({ field }) => (
-              <FormItem className="w-full">
-                <FormLabel>Имя (псевдоним)</FormLabel>
-                <FormControl>
-                  <Input {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="lastName"
-            render={({ field }) => (
-              <FormItem className="w-full">
-                <FormLabel>Фамилия</FormLabel>
-                <FormControl>
-                  <Input {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+            label="Имя (псевдоним)"
+            className="w-full"
+          >
+            <Input />
+          </LabeledField>
+          <LabeledField name="lastName" label="Фамилия" className="w-full">
+            <Input />
+          </LabeledField>
         </div>
         <FormField
           control={form.control}
@@ -149,20 +134,13 @@ export function RegisterForm({ returnTo }: { returnTo: string }) {
             </FormItem>
           )}
         />
-        <FormField
-          control={form.control}
+        <LabeledField
           name="password"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Пароль</FormLabel>
-              <FormControl>
-                <Input {...field} type="password" />
-              </FormControl>
-              <FormDescription>Не менее 8 символов.</FormDescription>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+          label="Пароль"
+          description="Не менее 8 символов."
+        >
+          <Input type="password" />
+        </LabeledField>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" disabled={userMutation.isPending}>
             {userMutation.isPending && <Loader invert className="size-4" />}

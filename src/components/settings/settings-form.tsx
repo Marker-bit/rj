@@ -1,5 +1,6 @@
 "use client";
 
+import { LabeledField } from "@/components/labeled-field";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { SharePeople } from "@/generated/prisma/enums";
 import { useMutation } from "@tanstack/react-query";
@@ -264,32 +265,12 @@ export function SettingsForm({ user }: { user: LuciaUser }) {
                   </FormItem>
                 )}
               />
-              <FormField
-                control={form.control}
-                name="firstName"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Имя</FormLabel>
-                    <FormControl>
-                      <Input {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="lastName"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Фамилия</FormLabel>
-                    <FormControl>
-                      <Input {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              <LabeledField name="firstName" label="Имя">
+                <Input />
+              </LabeledField>
+              <LabeledField name="lastName" label="Фамилия">
+                <Input />
+              </LabeledField>
             </TabsContent>
             <TabsContent
               value="privacy"
