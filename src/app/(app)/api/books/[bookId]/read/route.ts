@@ -1,5 +1,5 @@
 import { endOfDay, subDays } from "date-fns";
-import { type NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { z } from "zod";
 import { recordReadingProgress } from "@/lib/book-progress-write";
 import { submittedPageNumber } from "@/lib/validation/schemas";

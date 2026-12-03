@@ -1,4 +1,4 @@
-import { type NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { z } from "zod";
 import { lockOwnedBook } from "@/lib/book-progress-write";
 import { db } from "@/lib/db";

@@ -1,4 +1,4 @@
-import { type NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { getJournalPage, parseJournalPageParams } from "@/lib/journal-page";
 import { authed, fail } from "@/lib/api-route";
 
