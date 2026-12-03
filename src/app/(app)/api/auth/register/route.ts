@@ -49,29 +49,6 @@ export async function POST(request: NextRequest) {
     return fail("Пользователь с таким именем уже существует", 400);
   }
 
-  // const avatar = createAvatar(shapes, {
-  //   seed: username,
-  //   size: 100,
-  // })
-
-  // const png = avatar.png()
-  // const buffer = await png.toArrayBuffer()
-
-  // const resp = await fetch("/api/uploadthing/uploadFiles", {
-  //   method: "POST",
-  //   body: JSON.stringify({
-  //     files: [
-  //       {
-  //         name: "avatar.png",
-  //         type: "image/png",
-  //         buffer: buffer,
-  //       },
-  //     ],
-  //   }),
-  // })
-
-  // const files = await utapi.uploadFiles(new File([buffer], "avatar.png"))
-
   const createdUser = await db.user.create({
     data: {
       username: username,
@@ -79,7 +56,6 @@ export async function POST(request: NextRequest) {
       active: true,
       firstName: firstName,
       lastName: lastName,
-      // avatarUrl: files.data?.url,
     },
   });
 

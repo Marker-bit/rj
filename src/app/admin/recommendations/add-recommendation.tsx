@@ -280,11 +280,6 @@ export function DeleteRecommendationButton({
     setLoading(true);
     const res = await deleteRecommendation(recommendationId);
     setLoading(false);
-    // if (res.error) {
-    //   toast.error("Возникла проблема при удалении рекомендации", {
-    //     description: res.error,
-    //   });
-    // }
     if (res.message) {
       toast.success(res.message);
       void revalidate("admin");
@@ -338,9 +333,6 @@ export function PasteRecommendation() {
     }
     setLoading(false);
     void revalidate("admin");
-    // if (res.message) {
-    //   toast.success(res.message);
-    // }
   };
 
   return (

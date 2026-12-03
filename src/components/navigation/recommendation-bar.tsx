@@ -93,7 +93,6 @@ export default function RecommendationBar({
         <Button
           variant="ghost"
           className="group -my-1.5 -me-2 size-8 shrink-0 p-0 hover:bg-transparent"
-          // onClick={() => setIsVisible(false)}
           aria-label="Закрыть рекомендацию"
           onClick={() => setDismissed([...dismissed, showableRec.id])}
         >

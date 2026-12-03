@@ -40,35 +40,6 @@ const DEFAULT_PROMPT = `Сгенерируй рекомендацию какой
 // 2. \`bookInfo\` - Описание подлиннее, рассказывающее о книге (без спойлеров)
 // 3. \`title\`, \`author\` - информация о книге
 
-// export const getRecommendation = async (apiKey: string, modelName: string) => {
-//   const openrouter = createOpenRouter({
-//     apiKey,
-//   });
-
-//   const { object } = await generateObject({
-//     model: openrouter(modelName),
-//     prompt: DEFAULT_PROMPT,
-//     schema: z.object({
-//       slogan: z
-//         .string()
-//         .describe(
-//           'Краткое описание, например "Эта книга подойдёт всем девочкам 13+"'
-//         ),
-//       bookInfo: z
-//         .string()
-//         .describe("Описание подлиннее, рассказывающее о книге (без спойлеров)"),
-//       title: z.string().describe("Название книги"),
-//       author: z.string().describe("Автор книги"),
-//       // pages: z.number(),
-//       // startsOn: z.date(),
-//       // endsOn: z.date(),
-//       // published: z.boolean(),
-//     }),
-//   });
-
-//   return object;
-// };
-
 type Rec = { slogan: string; bookInfo: string; title: string; author: string };
 
 const getRecommendation = async (

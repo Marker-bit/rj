@@ -23,16 +23,6 @@ export const PATCH = authed<{ bookId: string }>(
         },
       },
     });
-    // const updateBook = await db.book.update({
-    //   where: {
-    //     id: bookId,
-    //     userId: user.id,
-    //   },
-    //   data: {
-    //     ...data,
-    //     userId: user.id,
-    //   },
-    // });
     return NextResponse.json(updateBook, {
       status: 200,
     });

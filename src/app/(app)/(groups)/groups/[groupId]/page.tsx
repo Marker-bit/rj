@@ -331,9 +331,6 @@ export default async function Page(props: {
                       {i + 1}
                     </div>
                   </div>
-                  {/* <div className="flex size-6 items-center justify-center rounded-full border">
-                    {i + 1}
-                  </div> */}
                   <div className="flex flex-col">
                     <div className="flex items-center gap-2 font-bold">
                       {member.user.firstName} {member.user.lastName}

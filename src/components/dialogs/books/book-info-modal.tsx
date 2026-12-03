@@ -158,7 +158,6 @@ export function BookInfoModal({
             className="gap-2"
             variant="outline"
             onClick={() => setActiveDialog("edit")}
-            // disabled={book.groupBookId}
           >
             <Edit />
             Редактировать
