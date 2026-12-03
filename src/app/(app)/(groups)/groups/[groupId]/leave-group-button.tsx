@@ -5,27 +5,14 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
-import { Loader } from "@/components/ui/loader";
 
 export function LeaveGroupButton({ groupId }: { groupId: string }) {
-  const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
-
   const router = useRouter();
 
   const leaveGroup = async () => {
-    setLoading(true);
     try {
       const response = await fetch(`/api/groups/${groupId}/leave`, {
         method: "POST",
@@ -49,45 +36,28 @@ export function LeaveGroupButton({ groupId }: { groupId: string }) {
             ? error.message
             : "Не удалось выйти из группы. Попробуйте ещё раз.",
       });
-    } finally {
-      setLoading(false);
     }
   };
 
   return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(value) => {
-        if (!loading) setOpen(value);
-      }}
-    >
-      <AlertDialogTrigger asChild>
-        <Button
-          aria-label="Выйти из группы"
-          variant="outline"
-          className="flex items-center gap-2"
-          disabled={loading}
-        >
-          <LogOut className="size-4" />
-          <p className="max-sm:hidden">Выйти</p>
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Выйти из группы?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Вы потеряете доступ к книгам и записям группы. Чтобы вернуться,
-            попросите участника добавить вас или прислать ссылку.
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={loading}>Отмена</AlertDialogCancel>
-          <Button variant="destructive" disabled={loading} onClick={leaveGroup}>
-            {loading && <Loader white className="size-4" />}
-            Выйти из группы
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <>
+      <Button
+        aria-label="Выйти из группы"
+        variant="outline"
+        className="flex items-center gap-2"
+        onClick={() => setOpen(true)}
+      >
+        <LogOut className="size-4" />
+        <p className="max-sm:hidden">Выйти</p>
+      </Button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Выйти из группы?"
+        description="Вы потеряете доступ к книгам и записям группы. Чтобы вернуться, попросите участника добавить вас или прислать ссылку."
+        confirmLabel="Выйти из группы"
+        onConfirm={leaveGroup}
+      />
+    </>
   );
 }

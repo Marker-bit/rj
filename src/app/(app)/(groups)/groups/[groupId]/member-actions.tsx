@@ -14,15 +14,13 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DrawerDialog } from "@/components/ui/drawer-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Loader } from "@/components/ui/loader";
 import { revalidate } from "@/lib/actions/revalidate";
 
 export function MemberActions({
@@ -84,41 +82,15 @@ export function MemberActions({
 
   return (
     <>
-      <DrawerDialog
+      <ConfirmDialog
         open={kickOpen}
         onOpenChange={setKickOpen}
-        className="min-w-[50vw]"
-      >
-        <DialogHeader className="mb-2">
-          <DialogTitle>Исключить участника</DialogTitle>
-        </DialogHeader>
-        <p>
-          Вы уверены, что хотите исключить участника @{member.user.username}?
-        </p>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button
-            aria-label={`Исключить участника @${member.user.username}`}
-            disabled={loading}
-            variant="destructive"
-            className="flex items-center gap-2"
-            onClick={kickMember}
-          >
-            {loading ? (
-              <Loader white className="size-4" />
-            ) : (
-              <UserX className="size-4" />
-            )}
-            <p className="max-sm:hidden">Исключить</p>
-          </Button>
-          <Button
-            variant="outline"
-            className="flex items-center gap-2"
-            onClick={() => setKickOpen(false)}
-          >
-            Отмена
-          </Button>
-        </div>
-      </DrawerDialog>
+        title="Исключить участника"
+        description={`Вы уверены, что хотите исключить участника @${member.user.username}?`}
+        confirmLabel="Исключить"
+        icon={<UserX className="size-4" />}
+        onConfirm={kickMember}
+      />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
