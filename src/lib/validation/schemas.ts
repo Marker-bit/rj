@@ -107,6 +107,15 @@ export const resetPasswordSchema = z
     message: "Пароли не совпадают",
   });
 
+function optionalEditImageUrlSchema(currentUrl: string) {
+  return z
+    .string()
+    .optional()
+    .refine((val) => !val || val === currentUrl || isAllowedImageUrl(val), {
+      message: "Недопустимый URL изображения",
+    });
+}
+
 /**
  * Client settings form schema that allows a user's unchanged legacy avatar URL
  * (which is omitted from the PATCH body) while still enforcing the image host
@@ -114,13 +123,7 @@ export const resetPasswordSchema = z
  */
 export function createSettingsFormSchema(currentAvatarUrl: string) {
   return settingsSchema.extend({
-    avatarUrl: z
-      .string()
-      .optional()
-      .refine(
-        (val) => !val || val === currentAvatarUrl || isAllowedImageUrl(val),
-        { message: "Недопустимый URL изображения" },
-      ),
+    avatarUrl: optionalEditImageUrlSchema(currentAvatarUrl),
   });
 }
 
@@ -132,6 +135,34 @@ export function buildSettingsPatchPayload(
 } {
   if ((values.avatarUrl ?? "") === currentAvatarUrl) {
     const { avatarUrl: _unchangedAvatar, ...rest } = values;
+    return rest;
+  }
+  return values;
+}
+
+/**
+ * Edit form schemas for personal and group books that allow an unchanged
+ * legacy coverUrl (omitted from PATCH payloads) while validating replacements
+ * against the image host allowlist.
+ */
+export function createBookEditSchema(currentCoverUrl: string) {
+  return bookSchema.extend({
+    coverUrl: optionalEditImageUrlSchema(currentCoverUrl),
+  });
+}
+
+export function createGroupBookEditSchema(currentCoverUrl: string) {
+  return groupBookSchema.extend({
+    coverUrl: optionalEditImageUrlSchema(currentCoverUrl),
+  });
+}
+
+export function omitUnchangedCoverUrl<T extends { coverUrl?: string }>(
+  values: T,
+  currentCoverUrl: string,
+): Omit<T, "coverUrl"> & { coverUrl?: string } {
+  if ((values.coverUrl ?? "") === currentCoverUrl) {
+    const { coverUrl: _unchangedCover, ...rest } = values;
     return rest;
   }
   return values;

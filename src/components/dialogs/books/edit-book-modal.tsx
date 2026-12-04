@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type { Book } from "@/generated/prisma/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Edit, InfoIcon, Loader } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -24,7 +24,11 @@ import {
 import { Calligraph } from "calligraph";
 import { AnimatePresence, motion } from "motion/react";
 import { revalidate } from "@/lib/actions/revalidate";
-import { bookSchema } from "@/lib/validation/schemas";
+import {
+  type bookSchema,
+  createBookEditSchema,
+  omitUnchangedCoverUrl,
+} from "@/lib/validation/schemas";
 import { parseBookFields } from "@/lib/book-fields";
 
 export function EditBookModal({
@@ -41,10 +45,15 @@ export function EditBookModal({
   const queryClient = useQueryClient();
   const [clamp, setClamp] = useState(true);
   const [fileUploading, setFileUploading] = useState(false);
+  const [coverBaseline, setCoverBaseline] = useState(book.coverUrl ?? "");
+  const formSchema = useMemo(
+    () => createBookEditSchema(coverBaseline),
+    [coverBaseline],
+  );
 
   const fieldsData = parseBookFields(book.fields);
   const form = useForm<z.infer<typeof bookSchema>>({
-    resolver: zodResolver(bookSchema),
+    resolver: zodResolver(formSchema),
     defaultValues: {
       title: book.title,
       author: book.author,
@@ -58,6 +67,7 @@ export function EditBookModal({
   useEffect(() => {
     if (!open) return;
     setClamp(true);
+    setCoverBaseline(book.coverUrl ?? "");
     form.reset({
       title: book.title,
       author: book.author,
@@ -72,9 +82,10 @@ export function EditBookModal({
 
   const editMutation = useMutation({
     mutationFn: async (values: z.input<typeof bookSchema>) => {
+      const payload = omitUnchangedCoverUrl(values, coverBaseline);
       const response = await fetch(`/api/books/${book.id}/`, {
         method: "PATCH",
-        body: JSON.stringify({ ...values, clamp }),
+        body: JSON.stringify({ ...payload, clamp }),
       });
       if (!response.ok) throw new Error("Book update failed");
     },
@@ -86,6 +97,7 @@ export function EditBookModal({
     },
     meta: { errorHandled: true },
     onSuccess: (_, values) => {
+      setCoverBaseline(values.coverUrl ?? "");
       queryClient.invalidateQueries({
         queryKey: ["books"],
       });

@@ -3,7 +3,10 @@ import { describe, expect, it } from "vitest";
 import {
   bookSchema,
   buildSettingsPatchPayload,
+  createBookEditSchema,
+  createGroupBookEditSchema,
   createSettingsFormSchema,
+  omitUnchangedCoverUrl,
   registerSchema,
   resetPasswordSchema,
   settingsSchema,
@@ -259,5 +262,93 @@ describe("createSettingsFormSchema / buildSettingsPatchPayload", () => {
       avatarUrl: "https://evil.example/ssrf.png",
     });
     expect(evil.success).toBe(false);
+  });
+});
+
+describe("createBookEditSchema / createGroupBookEditSchema / omitUnchangedCoverUrl", () => {
+  const legacyCover = "/book.png";
+
+  it("allows metadata edits on personal and group books with unchanged legacy covers and omits coverUrl from PATCH payloads", () => {
+    const personalSchema = createBookEditSchema(legacyCover);
+    const personalParsed = personalSchema.safeParse({
+      title: "Updated Title",
+      author: "Author",
+      pages: 320,
+      description: "Desc",
+      coverUrl: legacyCover,
+      fields: [],
+    });
+    expect(personalParsed.success).toBe(true);
+    if (personalParsed.success) {
+      const payload = omitUnchangedCoverUrl(personalParsed.data, legacyCover);
+      expect("coverUrl" in payload).toBe(false);
+      expect(payload.title).toBe("Updated Title");
+    }
+
+    const groupSchema = createGroupBookEditSchema(legacyCover);
+    const groupParsed = groupSchema.safeParse({
+      title: "Updated Group Title",
+      author: "Author",
+      pages: 320,
+      description: "Desc",
+      coverUrl: legacyCover,
+    });
+    expect(groupParsed.success).toBe(true);
+    if (groupParsed.success) {
+      const payload = omitUnchangedCoverUrl(groupParsed.data, legacyCover);
+      expect("coverUrl" in payload).toBe(false);
+      expect(payload.title).toBe("Updated Group Title");
+    }
+  });
+
+  it("validates replacement covers against the allowlist and allows clearing legacy covers", () => {
+    const personalSchema = createBookEditSchema(legacyCover);
+    const groupSchema = createGroupBookEditSchema(legacyCover);
+
+    const cleared = personalSchema.safeParse({
+      title: "Title",
+      author: "Author",
+      pages: 100,
+      coverUrl: "",
+      fields: [],
+    });
+    expect(cleared.success).toBe(true);
+    if (cleared.success) {
+      expect(omitUnchangedCoverUrl(cleared.data, legacyCover)).toMatchObject({
+        coverUrl: "",
+      });
+    }
+
+    const validReplacement = groupSchema.safeParse({
+      title: "Title",
+      author: "Author",
+      pages: 100,
+      coverUrl: "https://utfs.io/f/cover.png",
+    });
+    expect(validReplacement.success).toBe(true);
+    if (validReplacement.success) {
+      expect(
+        omitUnchangedCoverUrl(validReplacement.data, legacyCover),
+      ).toMatchObject({ coverUrl: "https://utfs.io/f/cover.png" });
+    }
+
+    expect(
+      personalSchema.safeParse({
+        title: "Title",
+        author: "Author",
+        pages: 100,
+        coverUrl: "https://evil.example/cover.png",
+        fields: [],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      groupSchema.safeParse({
+        title: "Title",
+        author: "Author",
+        pages: 100,
+        coverUrl: "https://evil.example/cover.png",
+      }).success,
+    ).toBe(false);
   });
 });
