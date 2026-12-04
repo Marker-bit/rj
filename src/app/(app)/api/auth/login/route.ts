@@ -112,9 +112,12 @@ export async function POST(request: NextRequest) {
 export async function DELETE(_request: NextRequest) {
   const { session } = await validateRequest();
   if (!session) {
-    return NextResponse.json({
-      error: "Unauthorized",
-    });
+    return NextResponse.json(
+      {
+        error: "Unauthorized",
+      },
+      { status: 401 },
+    );
   }
 
   await lucia.invalidateSession(session.id);

@@ -52,8 +52,11 @@ export default function UserMenu({
   }
 
   const logOutClick = async () => {
-    await logOut();
-    router.replace("/");
+    try {
+      await logOut();
+    } finally {
+      router.replace("/");
+    }
   };
 
   return (

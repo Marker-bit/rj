@@ -75,10 +75,14 @@ function BookForm({
   const [scanDialogOpen, setScanDialogOpen] = useState(false);
   const { data: aiEnabled } = useQuery({
     queryKey: ["ai", "enabled"],
-    queryFn: async () =>
-      await fetch("/api/chat/allowed")
-        .then((r) => r.json())
-        .then((r) => r.aiEnabled as boolean),
+    queryFn: async () => {
+      const response = await fetch("/api/chat/allowed");
+      if (!response.ok) {
+        return false;
+      }
+      const data = (await response.json()) as { aiEnabled?: boolean };
+      return Boolean(data.aiEnabled);
+    },
   });
 
   const pages = form.watch("pages");
