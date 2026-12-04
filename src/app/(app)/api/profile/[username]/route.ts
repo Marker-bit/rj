@@ -48,29 +48,39 @@ export async function GET(
     });
   }
 
-  const follow = await db.follow.findFirst({
-    where: {
-      firstId: currentUser.id,
-      secondId: user.id,
-    },
-  });
+  const isSelf = currentUser.id === user.id;
+  const [subscriptionToViewer, viewerSubscription] = isSelf
+    ? [null, null]
+    : await Promise.all([
+        db.follow.findFirst({
+          where: {
+            firstId: user.id,
+            secondId: currentUser.id,
+          },
+          select: { id: true },
+        }),
+        db.follow.findFirst({
+          where: {
+            firstId: currentUser.id,
+            secondId: user.id,
+          },
+          select: { id: true },
+        }),
+      ]);
+
+  const canSee = (setting: SharePeople) =>
+    isSelf ||
+    setting === SharePeople.ALL ||
+    (setting === SharePeople.SUBS && subscriptionToViewer !== null);
 
   return NextResponse.json({
     username: user.username,
     firstName: user.firstName,
     lastName: user.lastName,
     id: user.id,
-    subscriptions:
-      user.shareSubscriptions === SharePeople.ALL ||
-      (user.shareSubscriptions === SharePeople.SUBS && follow)
-        ? user.follower
-        : null,
-    subscribers:
-      user.shareFollowers === SharePeople.ALL ||
-      (user.shareFollowers === SharePeople.SUBS && follow)
-        ? user.following
-        : null,
-    following: !!follow,
+    subscriptions: canSee(user.shareSubscriptions) ? user.follower : null,
+    subscribers: canSee(user.shareFollowers) ? user.following : null,
+    following: !!viewerSubscription,
     avatarUrl: user.avatarUrl,
   });
 }
