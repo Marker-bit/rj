@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "../../ui/dialog";
 import { DrawerDialog } from "../../ui/drawer-dialog";
 import { revalidate } from "@/lib/actions/revalidate";
+import { isAllowedImageUrl } from "@/lib/image-url";
 
 export default function AddMember({
   open,
@@ -101,7 +102,11 @@ export default function AddMember({
               }}
             >
               <Image
-                src={friend.avatarUrl || "/no-avatar.png"}
+                src={
+                  friend.avatarUrl && isAllowedImageUrl(friend.avatarUrl)
+                    ? friend.avatarUrl
+                    : "/no-avatar.png"
+                }
                 alt="avatar"
                 width={40}
                 height={40}

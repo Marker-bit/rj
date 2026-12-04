@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { isAllowedImageUrl, isBase64ImageDataUrl } from "./image-url";
+import { describe, expect, it, vi } from "vitest";
+import {
+  fetchAllowedImageDataUrl,
+  isAllowedImageUrl,
+  isBase64ImageDataUrl,
+} from "./image-url";
 
 describe("isAllowedImageUrl", () => {
   it("allows configured image hosts", () => {
@@ -49,5 +53,75 @@ describe("isBase64ImageDataUrl", () => {
       false,
     );
     expect(isBase64ImageDataUrl("")).toBe(false);
+  });
+});
+
+describe("fetchAllowedImageDataUrl", () => {
+  it("fetches an allowlisted image with redirect: error and returns a data URL", async () => {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(new Uint8Array([1, 2, 3]), {
+        status: 200,
+        headers: { "content-type": "image/png; charset=utf-8" },
+      }),
+    );
+
+    const dataUrl = await fetchAllowedImageDataUrl(
+      "https://utfs.io/f/avatar.png",
+      mockFetch as unknown as typeof fetch,
+    );
+
+    expect(mockFetch).toHaveBeenCalledWith(
+      "https://utfs.io/f/avatar.png",
+      expect.objectContaining({ redirect: "error" }),
+    );
+    expect(dataUrl).toBe("data:image/png;base64,AQID");
+  });
+
+  it("returns null on redirects, disallowed hosts, SVG, or oversized responses", async () => {
+    const redirectFetch = vi
+      .fn()
+      .mockRejectedValue(new TypeError("redirect error"));
+    expect(
+      await fetchAllowedImageDataUrl(
+        "https://utfs.io/f/redirect.png",
+        redirectFetch as unknown as typeof fetch,
+      ),
+    ).toBeNull();
+
+    const svgFetch = vi.fn().mockResolvedValue(
+      new Response("<svg/>", {
+        status: 200,
+        headers: { "content-type": "image/svg+xml" },
+      }),
+    );
+    expect(
+      await fetchAllowedImageDataUrl(
+        "https://utfs.io/f/evil.svg",
+        svgFetch as unknown as typeof fetch,
+      ),
+    ).toBeNull();
+
+    const hugeFetch = vi.fn().mockResolvedValue(
+      new Response(new Uint8Array(10), {
+        status: 200,
+        headers: {
+          "content-type": "image/png",
+          "content-length": "5000000",
+        },
+      }),
+    );
+    expect(
+      await fetchAllowedImageDataUrl(
+        "https://utfs.io/f/huge.png",
+        hugeFetch as unknown as typeof fetch,
+      ),
+    ).toBeNull();
+
+    expect(
+      await fetchAllowedImageDataUrl(
+        "http://169.254.169.254/latest",
+        svgFetch as unknown as typeof fetch,
+      ),
+    ).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { type NextRequest, NextResponse } from "next/server";
 import { lucia } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkRateLimit, clearRateLimit, getClientIp } from "@/lib/rate-limit";
 import { validateRequest } from "@/lib/server-validate-request";
 import { fail } from "@/lib/api-route";
 
@@ -24,20 +24,26 @@ export async function POST(request: NextRequest) {
       : undefined;
 
   const ip = getClientIp(request.headers);
-  const normalizedUsername =
-    typeof username === "string" ? username.trim().toLowerCase() : "unknown";
-  const ipRateLimit = checkRateLimit(`login:${ip}:${normalizedUsername}`, {
+  const ipOnlyRateLimit = checkRateLimit(`login:ip:${ip}`, {
+    limit: 20,
+    windowMs: 15 * 60 * 1000,
+  });
+  const accountKey =
+    typeof username === "string" && username.length > 0 ? username : "unknown";
+  const ipAccountKey = `login:${ip}:${accountKey}`;
+  const ipRateLimit = checkRateLimit(ipAccountKey, {
     limit: 5,
     windowMs: 15 * 60 * 1000,
   });
+  const accountBucketKey = `login:account:${accountKey}`;
   const accountRateLimit =
-    typeof username === "string" && normalizedUsername !== ""
-      ? checkRateLimit(`login:account:${normalizedUsername}`, {
-          limit: 10,
+    typeof username === "string" && username.length > 0
+      ? checkRateLimit(accountBucketKey, {
+          limit: 15,
           windowMs: 15 * 60 * 1000,
         })
       : { ok: true, retryAfterMs: 0 };
-  if (!ipRateLimit.ok || !accountRateLimit.ok) {
+  if (!ipOnlyRateLimit.ok || !ipRateLimit.ok || !accountRateLimit.ok) {
     return fail("Слишком много попыток", 429);
   }
 
@@ -58,6 +64,7 @@ export async function POST(request: NextRequest) {
     const validPassword = await verify(user.hashedPassword, password);
 
     if (validPassword) {
+      clearRateLimit(ipAccountKey);
       const session = await lucia.createSession(user.id, {});
       const sessionCookie = lucia.createSessionCookie(session.id);
       (await cookies()).set(

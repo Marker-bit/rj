@@ -16,6 +16,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { isAllowedImageUrl } from "@/lib/image-url";
 import { declOfNum } from "@/lib/utils";
 import { MoreActions } from "./more-actions";
 import RemoveBookDialog from "./remove-book-dialog";
@@ -95,7 +96,7 @@ export function GroupBookView({
       key={groupBook.id}
       className="flex items-center gap-2 rounded-xl p-2 transition-all hover:bg-muted/10"
     >
-      {groupBook.coverUrl && (
+      {groupBook.coverUrl && isAllowedImageUrl(groupBook.coverUrl) && (
         <Image
           src={groupBook.coverUrl}
           alt={`Обложка книги «${groupBook.title}»`}

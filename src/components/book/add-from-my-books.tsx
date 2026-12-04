@@ -12,6 +12,7 @@ import { getBooks } from "@/lib/actions/books";
 import { sortBooks } from "@/lib/book-order";
 import type { Book } from "@/lib/api-types";
 import { revalidate } from "@/lib/actions/revalidate";
+import { isAllowedImageUrl } from "@/lib/image-url";
 
 export function AddFromMyBooks({
   groupId,
@@ -71,7 +72,7 @@ export function AddFromMyBooks({
           key={book.id}
           className="flex items-center gap-2 rounded-xl p-2 transition-all hover:bg-muted/10"
         >
-          {book.coverUrl && (
+          {book.coverUrl && isAllowedImageUrl(book.coverUrl) && (
             <Image
               src={book.coverUrl}
               alt={`Обложка книги «${book.title}»`}

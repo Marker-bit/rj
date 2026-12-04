@@ -2,7 +2,7 @@
 // container: if the app ever scales horizontally, replace the Map with a
 // shared store (Redis/Upstash) while keeping this API.
 
-type Entry = { count: number; resetAt: number };
+type Entry = { count: number; limit: number; resetAt: number };
 
 const buckets = new Map<string, Entry>();
 const MAX_BUCKETS = 10_000;
@@ -18,17 +18,24 @@ function pruneExpired(now: number) {
   lastPrunedAt = now;
 }
 
-function evictOverflow() {
-  while (buckets.size >= MAX_BUCKETS) {
-    const oldestKey = buckets.keys().next().value;
-    if (oldestKey === undefined) break;
-    buckets.delete(oldestKey);
+function evictNonBlockedOverflow(): boolean {
+  for (const [key, entry] of buckets) {
+    if (buckets.size < MAX_BUCKETS) {
+      return true;
+    }
+    if (entry.count <= entry.limit) {
+      buckets.delete(key);
+    }
   }
+  return buckets.size < MAX_BUCKETS;
 }
 
 export function getClientIp(headers: Headers): string {
-  const realIp =
-    headers.get("cf-connecting-ip")?.trim() || headers.get("x-real-ip")?.trim();
+  const cfIp =
+    process.env.TRUST_CF_CONNECTING_IP === "true"
+      ? headers.get("cf-connecting-ip")?.trim()
+      : undefined;
+  const realIp = cfIp || headers.get("x-real-ip")?.trim();
   if (realIp) {
     return realIp;
   }
@@ -59,18 +66,25 @@ export function checkRateLimit(
       if (now - lastPrunedAt >= PRUNE_INTERVAL_MS) {
         pruneExpired(now);
       }
-      if (buckets.size >= MAX_BUCKETS) {
-        evictOverflow();
+      if (buckets.size >= MAX_BUCKETS && !evictNonBlockedOverflow()) {
+        // Every slot holds an active blocked bucket; fail closed so flooding
+        // cannot evict active lockouts.
+        return { ok: false, retryAfterMs: windowMs };
       }
     }
-    buckets.set(key, { count: 1, resetAt: now + windowMs });
+    buckets.set(key, { count: 1, limit, resetAt: now + windowMs });
     return { ok: true, retryAfterMs: 0 };
   }
   entry.count += 1;
+  entry.limit = limit;
   if (entry.count > limit) {
     return { ok: false, retryAfterMs: entry.resetAt - now };
   }
   return { ok: true, retryAfterMs: 0 };
+}
+
+export function clearRateLimit(key: string) {
+  buckets.delete(key);
 }
 
 export function resetRateLimitBucketsForTest() {

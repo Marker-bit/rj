@@ -13,6 +13,7 @@ import { CropImage } from "@/components/crop-image";
 import { Loader } from "@/components/ui/loader";
 import { useUploadThing } from "@/components/uploadthing";
 import { cn } from "@/lib/utils";
+import { isAllowedImageUrl } from "@/lib/image-url";
 
 export function AvatarField({
   value,
@@ -56,7 +57,7 @@ export function AvatarField({
 
   return (
     <div className="flex flex-col gap-2">
-      {value ? (
+      {value && isAllowedImageUrl(value) ? (
         <div
           className="relative flex size-fit cursor-pointer"
           {...getRootProps()}

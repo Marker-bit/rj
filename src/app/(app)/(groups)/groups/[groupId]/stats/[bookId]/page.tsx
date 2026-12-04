@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { db } from "@/lib/db";
+import { isAllowedImageUrl } from "@/lib/image-url";
 import { requireUser } from "@/lib/require-user";
 import { publicUserSelect } from "@/lib/user-select";
 import { MemberInfo } from "./member";
@@ -84,7 +85,7 @@ export default async function Page(props: {
         </Button>
       </Link>
       <div className="flex gap-2">
-        {groupBook.coverUrl && (
+        {groupBook.coverUrl && isAllowedImageUrl(groupBook.coverUrl) && (
           <Image
             src={groupBook.coverUrl}
             alt={`Обложка книги «${groupBook.title}»`}

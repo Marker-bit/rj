@@ -28,10 +28,19 @@ export function sanitizeMessagesForProvider(
     const parts: MyUIMessagePart[] = [];
 
     for (const part of message.parts) {
+      if (typeof part !== "object" || part === null) {
+        continue;
+      }
+
       if (part.type === "text") {
         if (typeof part.text === "string") {
-          parts.push(part);
+          parts.push({ type: "text", text: part.text });
         }
+        continue;
+      }
+
+      if (part.type === "step-start") {
+        parts.push({ type: "step-start" });
         continue;
       }
 
@@ -40,13 +49,24 @@ export function sanitizeMessagesForProvider(
       // approval into the regular output-denied state so the provider receives
       // a proper tool result.
       if (isToolUIPart(part)) {
-        if (part.state === "approval-responded" && !part.approval.approved) {
-          parts.push({
-            ...part,
-            state: "output-denied",
-            approval: { ...part.approval, approved: false },
-          } as unknown as MyUIMessagePart);
-          continue;
+        if (part.state === "approval-responded") {
+          const approval = (part as { approval?: unknown }).approval;
+          if (
+            typeof approval === "object" &&
+            approval !== null &&
+            "approved" in approval &&
+            !(approval as { approved?: unknown }).approved
+          ) {
+            parts.push({
+              ...part,
+              state: "output-denied",
+              approval: {
+                ...(approval as Record<string, unknown>),
+                approved: false,
+              },
+            } as unknown as MyUIMessagePart);
+            continue;
+          }
         }
         parts.push(part);
       }

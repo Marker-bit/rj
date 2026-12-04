@@ -62,3 +62,75 @@ export const optionalImageUrlSchema = z
   .refine((val) => !val || isAllowedImageUrl(val), {
     message: "Недопустимый URL изображения",
   });
+
+const ALLOWED_FETCHED_IMAGE_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/jpg",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+]);
+const MAX_FETCHED_IMAGE_BYTES = 2_000_000;
+const FETCH_IMAGE_TIMEOUT_MS = 3_000;
+
+/**
+ * Fetches an allowlisted remote image with redirects disabled, strict MIME
+ * checking, and a byte cap so downstream renderers (e.g. next/og) never follow
+ * arbitrary redirects or fetch untrusted destinations.
+ */
+export async function fetchAllowedImageDataUrl(
+  rawUrl: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string | null> {
+  if (!isAllowedImageUrl(rawUrl)) {
+    return null;
+  }
+
+  let response: Response;
+  try {
+    response = await fetchImpl(rawUrl, {
+      redirect: "error",
+      signal: AbortSignal.timeout(FETCH_IMAGE_TIMEOUT_MS),
+    });
+  } catch {
+    return null;
+  }
+
+  if (!response.ok) {
+    return null;
+  }
+
+  const contentType = response.headers
+    .get("content-type")
+    ?.split(";")[0]
+    ?.trim()
+    .toLowerCase();
+  if (!contentType || !ALLOWED_FETCHED_IMAGE_TYPES.has(contentType)) {
+    return null;
+  }
+
+  const contentLengthHeader = response.headers.get("content-length");
+  if (contentLengthHeader) {
+    const parsedLength = Number(contentLengthHeader);
+    if (
+      Number.isFinite(parsedLength) &&
+      parsedLength > MAX_FETCHED_IMAGE_BYTES
+    ) {
+      return null;
+    }
+  }
+
+  try {
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (
+      buffer.byteLength === 0 ||
+      buffer.byteLength > MAX_FETCHED_IMAGE_BYTES
+    ) {
+      return null;
+    }
+    return `data:${contentType};base64,${buffer.toString("base64")}`;
+  } catch {
+    return null;
+  }
+}

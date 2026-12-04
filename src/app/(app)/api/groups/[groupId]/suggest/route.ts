@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { authed, fail } from "@/lib/api-route";
+import { lockGroup } from "@/lib/group-locks";
 import { groupBookSchema } from "@/lib/validation/schemas";
 
 export const POST = authed<{ groupId: string }>(
@@ -12,35 +13,63 @@ export const POST = authed<{ groupId: string }>(
       return fail("Некорректные данные книги", 400);
     }
     const { title, author, coverUrl, pages, description } = parsed.data;
-    const member = await db.groupMember.findFirst({
-      where: {
-        userId: user.id,
-        groupId: params.groupId,
-      },
-      select: { id: true },
-    });
-    if (!member) {
-      return fail("Группа не найдена", 404);
-    }
-    const group = await db.group.update({
-      where: {
-        id: params.groupId,
-      },
-      data: {
-        suggestions: {
-          create: {
-            title,
-            author,
-            coverUrl: coverUrl || null,
-            pages,
-            description: description ?? "",
-            memberId: member.id,
+    try {
+      const group = await db.$transaction(async (tx) => {
+        const locked = await lockGroup(tx, params.groupId);
+        if (!locked) {
+          return null;
+        }
+        const member = await tx.groupMember.findFirst({
+          where: {
+            userId: user.id,
+            groupId: params.groupId,
           },
-        },
-      },
-      select: { id: true, title: true },
-    });
+          select: { id: true },
+        });
+        if (!member) {
+          return null;
+        }
+        return await tx.group.update({
+          where: {
+            id: params.groupId,
+            members: {
+              some: {
+                id: member.id,
+                userId: user.id,
+              },
+            },
+          },
+          data: {
+            suggestions: {
+              create: {
+                title,
+                author,
+                coverUrl: coverUrl || null,
+                pages,
+                description: description ?? "",
+                memberId: member.id,
+              },
+            },
+          },
+          select: { id: true, title: true },
+        });
+      });
 
-    return NextResponse.json(group);
+      if (!group) {
+        return fail("Группа не найдена", 404);
+      }
+
+      return NextResponse.json(group);
+    } catch (error) {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "P2025"
+      ) {
+        return fail("Группа не найдена", 404);
+      }
+      throw error;
+    }
   },
 );

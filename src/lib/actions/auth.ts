@@ -1,22 +1,24 @@
 "use server";
 
 import { hash } from "@node-rs/argon2";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { lucia } from "../auth";
 import { db } from "../db";
-import { checkRateLimit } from "../rate-limit";
+import { checkRateLimit, getClientIp } from "../rate-limit";
 import { validateRequest } from "../server-validate-request";
 
 const resetBookPayloadSchema = z
   .object({
     title: z.string().trim().min(1),
     author: z.string().trim().optional(),
-    pages: z.preprocess(
-      (value) => (value === "" || value === null ? undefined : value),
-      z.coerce.number().int().min(1).optional(),
-    ),
+    pages: z
+      .union([z.literal(""), z.null(), z.coerce.number().int().min(1)])
+      .transform((value) =>
+        value === "" || value === null ? undefined : value,
+      )
+      .optional(),
   })
   .refine((book) => Boolean(book.author) || book.pages !== undefined);
 
@@ -63,15 +65,21 @@ export async function resetPassword(data: {
     };
   }
 
-  const rateLimit = checkRateLimit(
-    `reset:${normalizedUsername.toLowerCase()}`,
-    {
-      limit: 5,
-      windowMs: 60 * 60 * 1000,
-    },
-  );
-  if (!rateLimit.ok) {
-    const minutes = Math.max(1, Math.ceil(rateLimit.retryAfterMs / 60_000));
+  const ip = getClientIp(await headers());
+  const ipRateLimit = checkRateLimit(`reset:ip:${ip}`, {
+    limit: 10,
+    windowMs: 60 * 60 * 1000,
+  });
+  const rateLimit = checkRateLimit(`reset:${normalizedUsername}`, {
+    limit: 5,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!ipRateLimit.ok || !rateLimit.ok) {
+    const retryAfterMs = Math.max(
+      ipRateLimit.retryAfterMs,
+      rateLimit.retryAfterMs,
+    );
+    const minutes = Math.max(1, Math.ceil(retryAfterMs / 60_000));
     return {
       error: true,
       message: `Слишком много попыток. Попробуйте снова через ${minutes} мин.`,

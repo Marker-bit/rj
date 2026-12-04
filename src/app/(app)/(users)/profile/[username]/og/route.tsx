@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import { db } from "@/lib/db";
-import { isAllowedImageUrl } from "@/lib/image-url";
+import { fetchAllowedImageDataUrl } from "@/lib/image-url";
 import { publicUserSelect } from "@/lib/user-select";
 
 export async function GET(
@@ -22,8 +22,9 @@ export async function GET(
     return new Response(null, { status: 404 });
   }
 
-  const safeAvatarUrl =
-    user.avatarUrl && isAllowedImageUrl(user.avatarUrl) ? user.avatarUrl : null;
+  const safeAvatarDataUrl = user.avatarUrl
+    ? await fetchAllowedImageDataUrl(user.avatarUrl)
+    : null;
   const initials =
     `${user.firstName?.trim()[0] ?? ""}${user.lastName?.trim()[0] ?? ""}` ||
     user.username.slice(0, 2);
@@ -46,13 +47,13 @@ export async function GET(
       <div style={{ opacity: 0.5, fontSize: 40, marginBottom: 20 }}>
         Читательский дневник
       </div>
-      {safeAvatarUrl ? (
+      {safeAvatarDataUrl ? (
         /* oxlint-disable-next-line eslint-plugin-next(no-img-element) */
         <img
           alt="Avatar"
           width="256"
           height="256"
-          src={safeAvatarUrl}
+          src={safeAvatarDataUrl}
           style={{
             borderRadius: 128,
           }}
