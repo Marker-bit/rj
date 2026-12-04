@@ -3,6 +3,7 @@
 import { Loader, Plus, Search } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "../ui/button";
 import { SimpleTooltip } from "../ui/simple-tooltip";
 import { DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
@@ -30,14 +31,30 @@ export function AddFromMyBooks({
   const [sort] = useBookOrder();
 
   useEffect(() => {
-    void getBooks().then(setBooks);
-  }, []);
+    if (!open) return;
+    let cancelled = false;
+    void getBooks()
+      .then((nextBooks) => {
+        if (!cancelled) {
+          setBooks(nextBooks);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setBooks([]);
+          toast.error("Не удалось загрузить книги");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   const filteredBooks = (books ?? []).filter(
     (book) =>
       (book.title.toLowerCase().includes(search.toLowerCase()) ||
         book.author.toLowerCase().includes(search.toLowerCase())) &&
-      book.groupBookId !== groupId,
+      book.groupBook?.groupId !== groupId,
   );
 
   return (
@@ -96,15 +113,28 @@ export function AddFromMyBooks({
               type="button"
               aria-label="Добавить книгу в группу"
               className="ml-auto size-fit p-1"
-              onClick={() => {
+              disabled={bookLoadingId !== undefined}
+              onClick={async () => {
+                if (bookLoadingId !== undefined) return;
                 setBookLoadingId(book.id);
-                fetch(`/api/groups/${groupId}/add-own/${book.id}`, {
-                  method: "POST",
-                }).then(() => {
-                  setBookLoadingId(undefined);
+                try {
+                  const res = await fetch(
+                    `/api/groups/${groupId}/add-own/${book.id}`,
+                    {
+                      method: "POST",
+                    },
+                  );
+                  if (!res.ok) {
+                    throw new Error("add-own failed");
+                  }
                   setOpen(false);
                   void revalidate("books");
-                });
+                  void revalidate("groups");
+                } catch {
+                  toast.error("Не удалось добавить книгу в группу");
+                } finally {
+                  setBookLoadingId(undefined);
+                }
               }}
             >
               {bookLoadingId === book.id ? (

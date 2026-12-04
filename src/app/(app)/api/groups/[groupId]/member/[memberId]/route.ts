@@ -130,6 +130,18 @@ export const DELETE = authed<{ groupId: string; memberId: string }>(
         return false;
       }
 
+      await tx.book.updateMany({
+        where: {
+          userId: member.userId,
+          groupBook: {
+            groupId: params.groupId,
+          },
+        },
+        data: {
+          groupBookId: null,
+        },
+      });
+
       await tx.group.update({
         where: {
           id: params.groupId,

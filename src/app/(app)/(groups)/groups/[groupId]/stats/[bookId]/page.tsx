@@ -53,10 +53,36 @@ export default async function Page(props: {
     notFound();
   }
 
+  const memberUserIds = new Set(group.members.map((m) => m.userId));
+  const memberBooksByUserId = new Map<
+    string,
+    (typeof groupBook.book)[number]
+  >();
+  for (const book of groupBook.book) {
+    if (
+      memberUserIds.has(book.userId) &&
+      !memberBooksByUserId.has(book.userId)
+    ) {
+      memberBooksByUserId.set(book.userId, book);
+    }
+  }
+  const activeMemberBooks = [...memberBooksByUserId.values()];
+  const completedCount = activeMemberBooks.filter((book) =>
+    isBookComplete(book),
+  ).length;
+  const readingPercent =
+    group.members.length === 0
+      ? 0
+      : Math.min(100, (activeMemberBooks.length / group.members.length) * 100);
+  const completedPercent =
+    group.members.length === 0
+      ? 0
+      : Math.min(100, (completedCount / group.members.length) * 100);
+
   const ratingDict: Record<string, number | null> = {};
 
   group.members.forEach((m) => {
-    const book = groupBook.book.find((b) => b.userId === m.userId);
+    const book = memberBooksByUserId.get(m.userId);
 
     ratingDict[m.userId] =
       book === undefined
@@ -123,20 +149,14 @@ export default async function Page(props: {
             </div>
             <div className="flex flex-col items-end">
               <div className="text-xl font-bold">
-                {(group.members.length === 0
-                  ? 0
-                  : (groupBook.book.length / group.members.length) * 100
-                ).toFixed(1)}
-                %
+                {readingPercent.toFixed(1)}%
               </div>
               <div className="text-sm text-muted-foreground">
-                {groupBook.book.length}/{group.members.length}
+                {activeMemberBooks.length}/{group.members.length}
               </div>
             </div>
           </div>
-          <Progress
-            value={(groupBook.book.length / group.members.length) * 100}
-          />
+          <Progress value={readingPercent} />
         </div>
         <div className="mt-2 flex flex-col gap-2">
           <div className="flex justify-between">
@@ -148,33 +168,18 @@ export default async function Page(props: {
             </div>
             <div className="flex flex-col items-end">
               <div className="text-xl font-bold">
-                {(
-                  (group.members.length === 0
-                    ? 0
-                    : groupBook.book.filter((book) => isBookComplete(book))
-                        .length / group.members.length) * 100
-                ).toFixed(1)}
-                %
+                {completedPercent.toFixed(1)}%
               </div>
               <div className="text-sm text-muted-foreground">
-                {groupBook.book.filter((book) => isBookComplete(book)).length}/
-                {group.members.length}
+                {completedCount}/{group.members.length}
               </div>
             </div>
           </div>
-          <Progress
-            value={
-              (groupBook.book.filter((book) => isBookComplete(book)).length /
-                group.members.length) *
-              100
-            }
-          />
+          <Progress value={completedPercent} />
         </div>
         <div className="mt-2 flex flex-col">
           {rating.map((member, i) => {
-            const rawSavedBook = groupBook.book.find(
-              (b) => b.userId === member.userId,
-            );
+            const rawSavedBook = memberBooksByUserId.get(member.userId);
             const canSeeDescription =
               currentMember!.role !== GroupMemberRole.MEMBER ||
               currentMember!.userId === member.userId;
@@ -201,6 +206,9 @@ export default async function Page(props: {
                 }}
                 group={{ id: group.id }}
                 pages={ratingDict[member.userId]}
+                isCompleted={
+                  rawSavedBook ? isBookComplete(rawSavedBook) : false
+                }
                 savedBook={savedBook}
               />
             );

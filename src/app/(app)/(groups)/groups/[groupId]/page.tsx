@@ -112,10 +112,25 @@ export default async function Page(props: {
     (m) => m.userId === user?.id && m.role === GroupMemberRole.MEMBER,
   );
 
+  const memberUserIds = new Set(group.members.map((m) => m.userId));
+  const groupBooksForMembers = group.groupBooks.map((groupBook) => {
+    const seenUsers = new Set<string>();
+    return {
+      ...groupBook,
+      book: groupBook.book.filter((b) => {
+        if (!memberUserIds.has(b.userId) || seenUsers.has(b.userId)) {
+          return false;
+        }
+        seenUsers.add(b.userId);
+        return true;
+      }),
+    };
+  });
+
   const activeMembers = group.members.filter((m) => m.user.books.length > 0);
 
-  const activeBooks = group.groupBooks.filter(
-    (b) => b.book.length === group.members.length,
+  const activeBooks = groupBooksForMembers.filter(
+    (b) => group.members.length > 0 && b.book.length === group.members.length,
   );
 
   const stats = [
@@ -133,7 +148,7 @@ export default async function Page(props: {
     },
   ];
 
-  const allBooks = group.groupBooks.flatMap((b) => b.book);
+  const allBooks = groupBooksForMembers.flatMap((b) => b.book);
 
   const ratingDict: { [key: string]: number } = {};
 
@@ -161,7 +176,6 @@ export default async function Page(props: {
   const clientMembers = group.members.map(
     ({ user: _user, ...member }) => member,
   );
-  const memberUserIds = new Set(group.members.map((m) => m.userId));
   const clientGroupBooks = group.groupBooks.map((groupBook) =>
     serializeGroupBookForClient(groupBook, user.id, memberUserIds),
   );
@@ -342,7 +356,13 @@ export default async function Page(props: {
                   </div>
                 </div>
               </div>
-              <Progress value={(stat.value / stat.max) * 100} />
+              <Progress
+                value={
+                  stat.max === 0
+                    ? 0
+                    : Math.min(100, (stat.value / stat.max) * 100)
+                }
+              />
             </div>
           ))}
         </div>

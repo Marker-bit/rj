@@ -29,12 +29,25 @@ export const POST = authed<{ groupId: string }>(async ({ user, params }) => {
     return fail("Вы не можете покинуть группу создателем", 400);
   }
 
-  await db.groupMember.deleteMany({
-    where: {
-      userId: user.id,
-      groupId: params.groupId,
-    },
-  });
+  await db.$transaction([
+    db.book.updateMany({
+      where: {
+        userId: user.id,
+        groupBook: {
+          groupId: params.groupId,
+        },
+      },
+      data: {
+        groupBookId: null,
+      },
+    }),
+    db.groupMember.deleteMany({
+      where: {
+        userId: user.id,
+        groupId: params.groupId,
+      },
+    }),
+  ]);
 
   return NextResponse.json({ message: "Вы покинули группу" });
 });
