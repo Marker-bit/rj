@@ -3,7 +3,7 @@ import { z } from "zod";
 const SINGLE_SUBDOMAIN_UFS_RE = /^[a-z0-9-]+\.ufs\.sh$/i;
 const VERCEL_STORAGE_SUFFIX = ".vercel-storage.com";
 const SAFE_LOCAL_IMAGE_PATH_RE =
-  /^\/(?!\/)[a-zA-Z0-9._/-]+\.(?:png|jpe?g|webp|gif|avif|svg)$/i;
+  /^\/(?:images\/[a-zA-Z0-9._/-]+|[a-zA-Z0-9._-]+)\.(?:png|jpe?g|webp|gif|avif|svg)$/i;
 const BASE64_IMAGE_DATA_URL_RE =
   /^data:image\/(?:png|jpeg|jpg|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/i;
 const MAX_BASE64_IMAGE_LENGTH = 6_000_000;

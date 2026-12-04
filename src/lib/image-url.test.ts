@@ -54,6 +54,8 @@ describe("isSafeLocalImagePath / isRenderableImageSrc", () => {
       "//evil.example/book.png",
       "/../secret.png",
       "/images/../secret.png",
+      "/admin/secret.png",
+      "/books/cover.png",
       "/book.png?next=1",
       "/book.png#hash",
       "/book.html",
