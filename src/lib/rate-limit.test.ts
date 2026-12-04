@@ -111,39 +111,130 @@ describe("acquireRateLimitBatch", () => {
     expect(getRateLimitBucketCountForTest()).toBe(9_997);
   });
 
+  it("does not erase unrelated live attempt counts when a batch is rejected for capacity", () => {
+    const now = 1_000_000;
+    // 1 unrelated live bucket with 1 of 2 attempts used + 9,999 blocked buckets = 10,000
+    expect(
+      checkRateLimit("unrelated:user", { limit: 2, windowMs: 60_000 }, now).ok,
+    ).toBe(true);
+    for (let i = 0; i < 9_999; i += 1) {
+      checkRateLimit(`blocked:${i}`, { limit: 1, windowMs: 60_000 }, now);
+    }
+
+    // Batch needs 3 new slots, only 1 non-blocked bucket exists -> must fail
+    // WITHOUT evicting `unrelated:user`
+    const rejected = acquireRateLimitBatch(
+      [
+        { key: "batch:1", limit: 5, windowMs: 60_000 },
+        { key: "batch:2", limit: 5, windowMs: 60_000 },
+        { key: "batch:3", limit: 5, windowMs: 60_000 },
+      ],
+      now,
+    );
+    expect(rejected.ok).toBe(false);
+    expect(getRateLimitBucketCountForTest()).toBe(10_000);
+
+    // `unrelated:user` still has 1 recorded attempt, so 2nd passes and 3rd blocks
+    expect(
+      checkRateLimit("unrelated:user", { limit: 2, windowMs: 60_000 }, now).ok,
+    ).toBe(true);
+    expect(
+      checkRateLimit("unrelated:user", { limit: 2, windowMs: 60_000 }, now).ok,
+    ).toBe(false);
+  });
+
+  it("never exceeds MAX_BUCKETS when pruning deletes an expired requested key", () => {
+    const t0 = 1_000_000;
+    // 1 expired requested key + 9,999 long-lived blocked keys = 10,000
+    checkRateLimit("req:expired", { limit: 5, windowMs: 1_000 }, t0);
+    for (let i = 0; i < 9_999; i += 1) {
+      checkRateLimit(`blocked:${i}`, { limit: 1, windowMs: 600_000 }, t0);
+    }
+    expect(getRateLimitBucketCountForTest()).toBe(10_000);
+
+    // Advance past PRUNE_INTERVAL_MS so pruneExpired runs and deletes `req:expired`
+    const t1 = t0 + 120_000;
+    const res = acquireRateLimitBatch(
+      [
+        { key: "req:expired", limit: 5, windowMs: 60_000 },
+        { key: "req:new", limit: 5, windowMs: 60_000 },
+      ],
+      t1,
+    );
+    // Only 1 slot freed by pruning `req:expired`, while 2 keys are needed -> must reject
+    expect(res.ok).toBe(false);
+    expect(getRateLimitBucketCountForTest()).toBeLessThanOrEqual(10_000);
+  });
+
+  it("preserves pending occupancy and settles failures across window rollover", () => {
+    const t0 = 1_000_000;
+    const specLimit1 = {
+      key: "login:account:roll1",
+      limit: 1,
+      windowMs: 1_000,
+    };
+    const r0 = acquireRateLimitBatch([specLimit1], t0);
+    expect(r0.ok).toBe(true);
+    if (!r0.ok) return;
+
+    // Even after the window expires, the in-flight request still occupies the only slot
+    const t1 = t0 + 2_000;
+    expect(acquireRateLimitBatch([specLimit1], t1).ok).toBe(false);
+    expect(checkRateLimit(specLimit1.key, specLimit1, t1).ok).toBe(false);
+
+    // With limit 2, a second request after rollover shares the bucket without dropping r1's pending slot
+    const specLimit2 = {
+      key: "login:account:roll2",
+      limit: 2,
+      windowMs: 1_000,
+    };
+    const req1 = acquireRateLimitBatch([specLimit2], t0);
+    expect(req1.ok).toBe(true);
+    if (!req1.ok) return;
+
+    const req2 = acquireRateLimitBatch([specLimit2], t1);
+    expect(req2.ok).toBe(true);
+    if (!req2.ok) return;
+
+    // Both slots are occupied by pending requests (req1 from t0 + req2 from t1)
+    expect(acquireRateLimitBatch([specLimit2], t1 + 10).ok).toBe(false);
+
+    // req1 fails after rollover -> its failure is recorded in the rolled-over window
+    req1.commitFailure(t1 + 20);
+    // 1 committed failure + 1 still-pending (req2) = 2 -> still blocked
+    expect(acquireRateLimitBatch([specLimit2], t1 + 30).ok).toBe(false);
+
+    // req2 succeeds without clearing -> 1 committed failure remains, so 1 slot opens
+    req2.release(undefined, t1 + 40);
+    expect(checkRateLimit(specLimit2.key, specLimit2, t1 + 50).ok).toBe(true);
+    expect(checkRateLimit(specLimit2.key, specLimit2, t1 + 50).ok).toBe(false);
+
+    // Clean up r0
+    r0.release(undefined, t1 + 50);
+  });
+
   it("clears completed failures on release without erasing another concurrent request's pending reservation", () => {
     const now = 1_000_000;
-    const spec = { key: "login:account:alice", limit: 2, windowMs: 60_000 };
+    const spec = { key: "login:account:alice", limit: 3, windowMs: 60_000 };
 
-    // Prior completed failure (count = 1)
-    expect(checkRateLimit(spec.key, spec, now).ok).toBe(true);
+    expect(checkRateLimit(spec.key, spec, now).ok).toBe(true); // count=1
 
-    // Concurrent failing request reserves the remaining slot (count = 1, pending = 1)
-    const failing = acquireRateLimitBatch([spec], now);
-    expect(failing.ok).toBe(true);
-    if (!failing.ok) return;
-
-    // Reset with a higher-limit spec so both can run concurrently
-    resetRateLimitBucketsForTest();
-    const spec3 = { key: "login:account:alice", limit: 3, windowMs: 60_000 };
-    expect(checkRateLimit(spec3.key, spec3, now).ok).toBe(true); // count=1
-
-    const reqFail = acquireRateLimitBatch([spec3], now); // count=1, pending=1
-    const reqSuccess = acquireRateLimitBatch([spec3], now); // count=1, pending=2
+    const reqFail = acquireRateLimitBatch([spec], now); // count=1, pending=1
+    const reqSuccess = acquireRateLimitBatch([spec], now); // count=1, pending=2
     expect(reqFail.ok).toBe(true);
     expect(reqSuccess.ok).toBe(true);
     if (!reqFail.ok || !reqSuccess.ok) return;
 
     // Succeeding request clears completed count (count=0) while keeping reqFail's pending=1
-    reqSuccess.release([spec3.key], now);
+    reqSuccess.release([spec.key], now);
 
     // Failing request finishes and commits its failure (pending=0, count=1)
     reqFail.commitFailure(now);
 
     // Only 2 more failures should fit before limit 3 blocks
-    expect(checkRateLimit(spec3.key, spec3, now).ok).toBe(true); // count=2
-    expect(checkRateLimit(spec3.key, spec3, now).ok).toBe(true); // count=3
-    expect(checkRateLimit(spec3.key, spec3, now).ok).toBe(false);
+    expect(checkRateLimit(spec.key, spec, now).ok).toBe(true); // count=2
+    expect(checkRateLimit(spec.key, spec, now).ok).toBe(true); // count=3
+    expect(checkRateLimit(spec.key, spec, now).ok).toBe(false);
   });
 });
 

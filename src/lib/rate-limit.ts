@@ -3,9 +3,9 @@
 // shared store (Redis/Upstash) while keeping this API.
 
 type Entry = {
-  /** Committed attempts in this window. */
+  /** Committed attempts in the current window. */
   count: number;
-  /** Active in-flight reservations that must not be evicted or cleared. */
+  /** Active in-flight reservations that must survive eviction and rollover. */
   pending: number;
   limit: number;
   resetAt: number;
@@ -18,52 +18,83 @@ let lastPrunedAt = 0;
 
 function pruneExpired(now: number) {
   for (const [key, entry] of buckets) {
-    if (entry.resetAt <= now) {
+    if (entry.pending === 0 && entry.resetAt <= now) {
       buckets.delete(key);
     }
   }
   lastPrunedAt = now;
 }
 
-/**
- * Evicts only idle, non-blocked buckets (`pending === 0 && count < limit`)
- * until `buckets.size <= maxSize`. Active lockouts and in-flight reservations
- * are never evicted.
- */
-function evictNonBlockedOverflow(
-  maxSize: number,
-  protectedKeys?: ReadonlySet<string>,
-): boolean {
-  for (const [key, entry] of buckets) {
-    if (buckets.size <= maxSize) {
-      return true;
-    }
-    if (
-      !protectedKeys?.has(key) &&
-      entry.pending === 0 &&
-      entry.count < entry.limit
-    ) {
-      buckets.delete(key);
+function countMissingKeys(keys: ReadonlySet<string>): number {
+  let missing = 0;
+  for (const key of keys) {
+    if (!buckets.has(key)) {
+      missing += 1;
     }
   }
-  return buckets.size <= maxSize;
+  return missing;
 }
 
-function ensureCapacity(
-  newEntriesNeeded: number,
+/**
+ * Ensures `buckets` can insert every currently-missing key in `keys` without
+ * exceeding `MAX_BUCKETS`. Selection is two-phase so a rejected call never
+ * erases any live unrelated bucket. Active lockouts, in-flight reservations
+ * (`pending > 0`), and requested keys are never evicted.
+ */
+function ensureCapacityForKeys(
+  keys: ReadonlySet<string>,
   now: number,
-  protectedKeys?: ReadonlySet<string>,
 ): boolean {
-  if (newEntriesNeeded <= 0 || buckets.size + newEntriesNeeded <= MAX_BUCKETS) {
+  let missing = countMissingKeys(keys);
+  if (missing === 0 || buckets.size + missing <= MAX_BUCKETS) {
     return true;
   }
+
   if (now - lastPrunedAt >= PRUNE_INTERVAL_MS) {
     pruneExpired(now);
+    missing = countMissingKeys(keys);
+    if (missing === 0 || buckets.size + missing <= MAX_BUCKETS) {
+      return true;
+    }
   }
-  if (buckets.size + newEntriesNeeded <= MAX_BUCKETS) {
-    return true;
+
+  const evictNeeded = buckets.size + missing - MAX_BUCKETS;
+  const expiredVictims: string[] = [];
+  const liveVictims: string[] = [];
+
+  for (const [key, entry] of buckets) {
+    if (expiredVictims.length >= evictNeeded) {
+      break;
+    }
+    if (keys.has(key) || entry.pending > 0) {
+      continue;
+    }
+    if (entry.resetAt <= now) {
+      expiredVictims.push(key);
+    } else if (
+      entry.count < entry.limit &&
+      expiredVictims.length + liveVictims.length < evictNeeded
+    ) {
+      liveVictims.push(key);
+    }
   }
-  return evictNonBlockedOverflow(MAX_BUCKETS - newEntriesNeeded, protectedKeys);
+
+  if (expiredVictims.length + liveVictims.length < evictNeeded) {
+    return false;
+  }
+
+  let remaining = evictNeeded;
+  for (const key of expiredVictims) {
+    if (remaining <= 0) break;
+    buckets.delete(key);
+    remaining -= 1;
+  }
+  for (const key of liveVictims) {
+    if (remaining <= 0) break;
+    buckets.delete(key);
+    remaining -= 1;
+  }
+  return true;
 }
 
 function hasTrustedProxy(): boolean {
@@ -167,14 +198,14 @@ export function checkClientRateLimit(
 
 /**
  * Atomically reserves capacity across all `specs` before async work runs.
- * Either every bucket reserves a `pending` slot (protected from overflow
- * eviction), or no bucket is mutated and `{ ok: false }` is returned.
+ * Either every bucket reserves a `pending` slot (protected from eviction and
+ * preserved across window rollover), or no live bucket is mutated and
+ * `{ ok: false }` is returned.
  */
 export function acquireRateLimitBatch(
   specs: RateLimitSpec[],
   now: number = Date.now(),
 ): RateLimitReservation {
-  let newEntriesNeeded = 0;
   let maxWindowMs = 0;
   const seenKeys = new Set<string>();
   const uniqueSpecs: RateLimitSpec[] = [];
@@ -188,36 +219,47 @@ export function acquireRateLimitBatch(
     maxWindowMs = Math.max(maxWindowMs, spec.windowMs);
 
     const entry = buckets.get(spec.key);
-    if (!entry) {
-      newEntriesNeeded += 1;
-    } else if (entry.resetAt > now) {
-      if (entry.count + entry.pending >= spec.limit) {
-        return { ok: false, retryAfterMs: entry.resetAt - now };
+    if (entry) {
+      const activeCount = entry.resetAt > now ? entry.count : 0;
+      if (activeCount + entry.pending >= spec.limit) {
+        return {
+          ok: false,
+          retryAfterMs:
+            entry.resetAt > now ? entry.resetAt - now : spec.windowMs,
+        };
       }
     }
   }
 
-  if (!ensureCapacity(newEntriesNeeded, now, seenKeys)) {
+  if (!ensureCapacityForKeys(seenKeys, now)) {
     return { ok: false, retryAfterMs: maxWindowMs };
   }
 
-  const reserved: Array<{ key: string; resetAt: number }> = [];
+  const reserved: Array<{ key: string; windowMs: number; limit: number }> = [];
   for (const spec of uniqueSpecs) {
     const existing = buckets.get(spec.key);
-    if (!existing || existing.resetAt <= now) {
-      const resetAt = now + spec.windowMs;
+    if (!existing) {
       buckets.set(spec.key, {
         count: 0,
         pending: 1,
         limit: spec.limit,
-        resetAt,
+        resetAt: now + spec.windowMs,
       });
-      reserved.push({ key: spec.key, resetAt });
+    } else if (existing.resetAt <= now) {
+      // Roll over the window while preserving any in-flight `pending` slots.
+      existing.count = 0;
+      existing.limit = spec.limit;
+      existing.resetAt = now + spec.windowMs;
+      existing.pending += 1;
     } else {
       existing.limit = spec.limit;
       existing.pending += 1;
-      reserved.push({ key: spec.key, resetAt: existing.resetAt });
     }
+    reserved.push({
+      key: spec.key,
+      windowMs: spec.windowMs,
+      limit: spec.limit,
+    });
   }
 
   let settled = false;
@@ -227,13 +269,19 @@ export function acquireRateLimitBatch(
       return;
     }
     settled = true;
-    for (const { key, resetAt } of reserved) {
+    for (const { key, windowMs, limit } of reserved) {
       const entry = buckets.get(key);
-      if (!entry || entry.resetAt !== resetAt || entry.resetAt <= settleNow) {
+      if (!entry) {
         continue;
       }
       entry.pending = Math.max(0, entry.pending - 1);
-      entry.count += 1;
+      if (entry.resetAt <= settleNow) {
+        entry.count = 1;
+        entry.limit = limit;
+        entry.resetAt = settleNow + windowMs;
+      } else {
+        entry.count += 1;
+      }
     }
   };
 
@@ -246,16 +294,19 @@ export function acquireRateLimitBatch(
     }
     settled = true;
     const clearSet = clearCompletedKeys ? new Set(clearCompletedKeys) : null;
-    for (const { key, resetAt } of reserved) {
+    for (const { key } of reserved) {
       const entry = buckets.get(key);
-      if (!entry || entry.resetAt !== resetAt || entry.resetAt <= settleNow) {
+      if (!entry) {
         continue;
       }
       entry.pending = Math.max(0, entry.pending - 1);
       if (clearSet?.has(key)) {
         entry.count = 0;
       }
-      if (entry.count === 0 && entry.pending === 0) {
+      if (
+        entry.pending === 0 &&
+        (entry.count === 0 || entry.resetAt <= settleNow)
+      ) {
         buckets.delete(key);
       }
     }
@@ -269,30 +320,38 @@ export function checkRateLimit(
   { limit, windowMs }: { limit: number; windowMs: number },
   now: number = Date.now(),
 ): { ok: boolean; retryAfterMs: number; resetAt: number } {
-  const entry = buckets.get(key);
-  if (!entry || entry.resetAt <= now) {
-    if (entry) {
-      buckets.delete(key);
+  const existing = buckets.get(key);
+  if (existing) {
+    const activeCount = existing.resetAt > now ? existing.count : 0;
+    if (activeCount + existing.pending >= limit) {
+      const resetAt =
+        existing.resetAt > now ? existing.resetAt : now + windowMs;
+      return {
+        ok: false,
+        retryAfterMs: resetAt - now,
+        resetAt,
+      };
     }
-    if (!ensureCapacity(1, now)) {
-      // Every slot holds an active lockout or in-flight reservation; fail
-      // closed so flooding cannot evict active lockouts.
-      return { ok: false, retryAfterMs: windowMs, resetAt: now + windowMs };
+    if (existing.resetAt <= now) {
+      // Roll over the window while preserving any in-flight `pending` slots.
+      existing.count = 1;
+      existing.limit = limit;
+      existing.resetAt = now + windowMs;
+      return { ok: true, retryAfterMs: 0, resetAt: existing.resetAt };
     }
-    const resetAt = now + windowMs;
-    buckets.set(key, { count: 1, pending: 0, limit, resetAt });
-    return { ok: true, retryAfterMs: 0, resetAt };
+    existing.limit = limit;
+    existing.count += 1;
+    return { ok: true, retryAfterMs: 0, resetAt: existing.resetAt };
   }
-  entry.limit = limit;
-  if (entry.count + entry.pending >= limit) {
-    return {
-      ok: false,
-      retryAfterMs: entry.resetAt - now,
-      resetAt: entry.resetAt,
-    };
+
+  if (!ensureCapacityForKeys(new Set([key]), now)) {
+    // Every slot holds an active lockout or in-flight reservation; fail closed
+    // so flooding cannot evict active lockouts.
+    return { ok: false, retryAfterMs: windowMs, resetAt: now + windowMs };
   }
-  entry.count += 1;
-  return { ok: true, retryAfterMs: 0, resetAt: entry.resetAt };
+  const resetAt = now + windowMs;
+  buckets.set(key, { count: 1, pending: 0, limit, resetAt });
+  return { ok: true, retryAfterMs: 0, resetAt };
 }
 
 export function clearRateLimit(key: string) {
