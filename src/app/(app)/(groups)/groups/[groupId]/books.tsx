@@ -147,7 +147,6 @@ export default function Books({
           <GroupBookView
             groupBook={book}
             key={book.id}
-            userId={userId}
             canManageBooks={!isMember}
           />
         ))}

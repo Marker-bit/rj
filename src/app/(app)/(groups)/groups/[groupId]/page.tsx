@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { db } from "@/lib/db";
+import { serializeGroupBookForClient } from "@/lib/group-locks";
 import { requireUser } from "@/lib/require-user";
 import { publicUserSelect } from "@/lib/user-select";
 import { declOfNum } from "@/lib/utils";
@@ -160,6 +161,10 @@ export default async function Page(props: {
   const clientMembers = group.members.map(
     ({ user: _user, ...member }) => member,
   );
+  const memberUserIds = new Set(group.members.map((m) => m.userId));
+  const clientGroupBooks = group.groupBooks.map((groupBook) =>
+    serializeGroupBookForClient(groupBook, user.id, memberUserIds),
+  );
 
   const fullyReadBooks = myBooksFromGroup.filter((b) => isBookComplete(b));
 
@@ -222,7 +227,7 @@ export default async function Page(props: {
           isMember={isMember}
           group={{
             id: group.id,
-            groupBooks: group.groupBooks,
+            groupBooks: clientGroupBooks,
             suggestions: visibleSuggestions,
             members: clientMembers,
           }}

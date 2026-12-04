@@ -2,21 +2,27 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   validateRequest: vi.fn(),
+  queryRaw: vi.fn(),
   groupBookFindFirst: vi.fn(),
   bookCreate: vi.fn(),
   bookDeleteMany: vi.fn(),
 }));
+
+const tx = {
+  $queryRaw: mocks.queryRaw,
+  groupBook: { findFirst: mocks.groupBookFindFirst },
+  book: {
+    create: mocks.bookCreate,
+    deleteMany: mocks.bookDeleteMany,
+  },
+};
 
 vi.mock("@/lib/server-validate-request", () => ({
   validateRequest: mocks.validateRequest,
 }));
 vi.mock("@/lib/db", () => ({
   db: {
-    groupBook: { findFirst: mocks.groupBookFindFirst },
-    book: {
-      create: mocks.bookCreate,
-      deleteMany: mocks.bookDeleteMany,
-    },
+    $transaction: vi.fn((fn: (client: typeof tx) => unknown) => fn(tx)),
   },
 }));
 
@@ -26,6 +32,7 @@ const params = { params: Promise.resolve({ groupId: "g1", bookId: "gb1" }) };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.queryRaw.mockResolvedValue([{ id: "g1" }]);
 });
 
 describe("/api/groups/[groupId]/books/[bookId]/own", () => {
@@ -36,6 +43,7 @@ describe("/api/groups/[groupId]/books/[bookId]/own", () => {
     const res = await POST({} as never, params);
 
     expect(res.status).toBe(404);
+    expect(mocks.queryRaw).toHaveBeenCalled();
     expect(mocks.groupBookFindFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
