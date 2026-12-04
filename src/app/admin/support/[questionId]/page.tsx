@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import AnswerQuestion from "@/app/(app)/support/answer-question";
 import { db } from "@/lib/db";
 import { isAllowedImageUrl } from "@/lib/image-url";
-import { validateRequest } from "@/lib/server-validate-request";
+import { requireAdminPage } from "@/lib/require-admin";
 import { publicUserSelect } from "@/lib/user-select";
 import QuestionButtons from "./question-buttons";
 import ReadButton from "./read-button";
@@ -12,8 +12,7 @@ export default async function Page(props: {
   params: Promise<{ questionId: string }>;
 }) {
   const params = await props.params;
-  const { user } = await validateRequest();
-  if (!user || !user.admin) return null;
+  const user = await requireAdminPage();
   const question = await db.supportQuestion.findUnique({
     where: { id: params.questionId },
     include: {

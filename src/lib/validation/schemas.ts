@@ -10,7 +10,10 @@ export const registerSchema = z.object({
       /^[a-zA-Z0-9_.-]{3,15}$/,
       "Имя пользователя должно быть буквенно-цифровой строкой, которая может включать в себя _, . и -, длиной от 3 до 15 символов.",
     ),
-  password: z.string().min(8, "Пароль должен содержать минимум 8 символов"),
+  password: z
+    .string()
+    .min(8, "Пароль должен содержать минимум 8 символов")
+    .max(256, "Пароль слишком длинный"),
   firstName: z
     .string({
       error: "Имя обязательно",
@@ -72,7 +75,10 @@ const resetBookSchema = z
   .object({
     title: z.string().trim().min(1, "Укажите точное название книги"),
     author: z.string().trim().optional(),
-    pages: z.coerce.number<number>().int().min(1).optional(),
+    pages: z
+      .union([z.literal(""), z.coerce.number<number>().int().min(1)])
+      .transform((value) => (value === "" ? undefined : value))
+      .optional(),
   })
   .superRefine((book, ctx) => {
     if (!book.author && book.pages === undefined) {
@@ -87,7 +93,10 @@ const resetBookSchema = z
 export const resetPasswordSchema = z
   .object({
     username: z.string().trim().min(1, "Введите имя пользователя"),
-    password: z.string().min(8, "Пароль должен содержать минимум 8 символов"),
+    password: z
+      .string()
+      .min(8, "Пароль должен содержать минимум 8 символов")
+      .max(256, "Пароль слишком длинный"),
     confirmPassword: z.string().min(1, "Повторите пароль"),
     book1: resetBookSchema,
     book2: resetBookSchema,

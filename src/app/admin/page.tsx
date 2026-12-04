@@ -25,6 +25,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { db } from "@/lib/db";
+import { requireAdminPage } from "@/lib/require-admin";
 import { publicUserSelect } from "@/lib/user-select";
 import { declOfNum } from "@/lib/utils";
 import BookMenu from "./book-menu";
@@ -35,6 +36,7 @@ const percentOf = (part: number, total: number) =>
   total === 0 ? "0.0" : ((part / total) * 100).toFixed(1);
 
 export default async function Page() {
+  await requireAdminPage();
   const readEvents = await db.readEvent.count();
 
   const lastMonth = subMonths(new Date(), 1);

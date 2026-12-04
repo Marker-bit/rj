@@ -3,10 +3,30 @@
 import { hash } from "@node-rs/argon2";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { lucia } from "../auth";
 import { db } from "../db";
 import { checkRateLimit } from "../rate-limit";
 import { validateRequest } from "../server-validate-request";
+
+const resetBookPayloadSchema = z
+  .object({
+    title: z.string().trim().min(1),
+    author: z.string().trim().optional(),
+    pages: z.preprocess(
+      (value) => (value === "" || value === null ? undefined : value),
+      z.coerce.number().int().min(1).optional(),
+    ),
+  })
+  .refine((book) => Boolean(book.author) || book.pages !== undefined);
+
+const resetPasswordPayloadSchema = z.object({
+  username: z.string().trim().min(1),
+  password: z.string().min(8).max(256),
+  book1: resetBookPayloadSchema,
+  book2: resetBookPayloadSchema,
+  book3: resetBookPayloadSchema,
+});
 
 export async function resetPassword(data: {
   username: string;
@@ -27,10 +47,29 @@ export async function resetPassword(data: {
     pages?: number | undefined;
   };
 }) {
-  const rateLimit = checkRateLimit(`reset:${data.username}`, {
-    limit: 5,
-    windowMs: 60 * 60 * 1000,
-  });
+  const parsed = resetPasswordPayloadSchema.safeParse(data);
+  if (!parsed.success) {
+    return {
+      error: true,
+      message: "Некорректные данные формы",
+    };
+  }
+
+  const normalizedUsername = parsed.data.username.replace(/^@+/, "").trim();
+  if (!normalizedUsername) {
+    return {
+      error: true,
+      message: "Не удалось подтвердить данные аккаунта",
+    };
+  }
+
+  const rateLimit = checkRateLimit(
+    `reset:${normalizedUsername.toLowerCase()}`,
+    {
+      limit: 5,
+      windowMs: 60 * 60 * 1000,
+    },
+  );
   if (!rateLimit.ok) {
     const minutes = Math.max(1, Math.ceil(rateLimit.retryAfterMs / 60_000));
     return {
@@ -39,9 +78,24 @@ export async function resetPassword(data: {
     };
   }
 
+  function normalize(value: string) {
+    return value.trim().replace(/\s+/g, " ").toLocaleLowerCase("ru");
+  }
+
+  if (
+    normalize(parsed.data.book1.title) === normalize(parsed.data.book2.title) ||
+    normalize(parsed.data.book1.title) === normalize(parsed.data.book3.title) ||
+    normalize(parsed.data.book2.title) === normalize(parsed.data.book3.title)
+  ) {
+    return {
+      error: true,
+      message: "Книги не могут быть одинаковыми",
+    };
+  }
+
   const user = await db.user.findUnique({
     where: {
-      username: data.username,
+      username: normalizedUsername,
     },
     include: {
       books: true,
@@ -59,23 +113,8 @@ export async function resetPassword(data: {
   if (goodBooks.length < 3) {
     return {
       error: true,
-      message: "Недостаточно книг для смены пароля",
+      message: "Не удалось подтвердить данные аккаунта",
     };
-  }
-
-  if (
-    normalize(data.book1.title) === normalize(data.book2.title) ||
-    normalize(data.book1.title) === normalize(data.book3.title) ||
-    normalize(data.book2.title) === normalize(data.book3.title)
-  ) {
-    return {
-      error: true,
-      message: "Книги не могут быть одинаковыми",
-    };
-  }
-
-  function normalize(value: string) {
-    return value.trim().replace(/\s+/g, " ").toLocaleLowerCase("ru");
   }
 
   function validateBook(
@@ -94,38 +133,30 @@ export async function resetPassword(data: {
     );
   }
 
-  const book1 = goodBooks.find((book) => validateBook(book, data.book1));
-  const book2 = goodBooks.find((book) => validateBook(book, data.book2));
-  const book3 = goodBooks.find((book) => validateBook(book, data.book3));
+  const book1 = goodBooks.find((book) => validateBook(book, parsed.data.book1));
+  const book2 = goodBooks.find((book) => validateBook(book, parsed.data.book2));
+  const book3 = goodBooks.find((book) => validateBook(book, parsed.data.book3));
 
-  const matches = [book1, book2, book3];
   if (!book1 || !book2 || !book3) {
     return {
       error: true,
       message: "Не удалось подтвердить данные аккаунта",
-      failedBooks: matches.flatMap((book, index) => (book ? [] : [index + 1])),
     };
   }
 
-  if (data.password.length < 8) {
-    return {
-      error: true,
-      message: "Пароль должен содержать минимум 8 символов",
-    };
-  }
+  const hashedPassword = await hash(parsed.data.password);
 
-  const hashedPassword = await hash(data.password);
-
-  await db.user.update({
-    where: {
-      id: user.id,
-    },
-    data: {
-      hashedPassword,
-    },
-  });
-
-  await db.session.deleteMany({ where: { userId: user.id } });
+  await db.$transaction([
+    db.user.update({
+      where: {
+        id: user.id,
+      },
+      data: {
+        hashedPassword,
+      },
+    }),
+    db.session.deleteMany({ where: { userId: user.id } }),
+  ]);
 
   return {
     error: false,

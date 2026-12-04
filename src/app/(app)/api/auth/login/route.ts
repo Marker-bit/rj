@@ -3,26 +3,49 @@ import { cookies } from "next/headers";
 import { type NextRequest, NextResponse } from "next/server";
 import { lucia } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { validateRequest } from "@/lib/server-validate-request";
 import { fail } from "@/lib/api-route";
 
 export async function POST(request: NextRequest) {
-  const data = await request.json();
-  const username = data.username;
-  const password = data.password;
+  let data: unknown;
+  try {
+    data = await request.json();
+  } catch {
+    return fail("Некорректный запрос", 400);
+  }
+  const username =
+    typeof data === "object" && data !== null && "username" in data
+      ? data.username
+      : undefined;
+  const password =
+    typeof data === "object" && data !== null && "password" in data
+      ? data.password
+      : undefined;
 
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  const rateLimit = checkRateLimit(
-    `login:${ip}:${typeof username === "string" ? username : "unknown"}`,
-    { limit: 5, windowMs: 15 * 60 * 1000 },
-  );
-  if (!rateLimit.ok) {
+  const ip = getClientIp(request.headers);
+  const normalizedUsername =
+    typeof username === "string" ? username.trim().toLowerCase() : "unknown";
+  const ipRateLimit = checkRateLimit(`login:${ip}:${normalizedUsername}`, {
+    limit: 5,
+    windowMs: 15 * 60 * 1000,
+  });
+  const accountRateLimit =
+    typeof username === "string" && normalizedUsername !== ""
+      ? checkRateLimit(`login:account:${normalizedUsername}`, {
+          limit: 10,
+          windowMs: 15 * 60 * 1000,
+        })
+      : { ok: true, retryAfterMs: 0 };
+  if (!ipRateLimit.ok || !accountRateLimit.ok) {
     return fail("Слишком много попыток", 429);
   }
 
-  if (typeof username !== "string" || typeof password !== "string") {
+  if (
+    typeof username !== "string" ||
+    typeof password !== "string" ||
+    password.length > 256
+  ) {
     return fail("Неправильный логин или пароль", 400);
   }
 

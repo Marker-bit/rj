@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { IconBadge } from "@/components/ui/icon-badge";
 import { db } from "@/lib/db";
 import { dateToString } from "@/lib/date";
+import { requireAdminPage } from "@/lib/require-admin";
 import { declOfNum } from "@/lib/utils";
 import AddRecommendation, {
   CopyRecommendationButton,
@@ -21,6 +22,7 @@ import AddRecommendation, {
 import GenerateRecommendation from "./generate-recommendation";
 
 export default async function Page() {
+  await requireAdminPage();
   const recommendations = await db.recommendation.findMany({
     where: {
       endsOn: {

@@ -6,6 +6,7 @@ import type { MyUIMessage } from "@/lib/ai/message";
 import { sanitizeMessagesForProvider } from "@/lib/ai/message";
 import { db } from "@/lib/db";
 import { normalizeDefaultFields } from "@/lib/default-fields";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { validateRequest } from "@/lib/server-validate-request";
 
 // Allow streaming responses up to 30 seconds
@@ -35,24 +36,39 @@ export async function POST(req: NextRequest) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  const body = (await req.json()) as unknown;
+  const rateLimit = checkRateLimit(`chat:${user.id}`, {
+    limit: 30,
+    windowMs: 60 * 1000,
+  });
+  if (!rateLimit.ok) {
+    return new Response("Too Many Requests", { status: 429 });
+  }
+
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return new Response("Bad Request", { status: 400 });
+  }
   const bodyRecord =
     typeof body === "object" && body !== null
       ? (body as Record<string, unknown>)
       : {};
 
   const messages = Array.isArray(bodyRecord.messages)
-    ? (bodyRecord.messages.filter((message) => {
-        if (typeof message !== "object" || message === null) {
-          return false;
-        }
+    ? (bodyRecord.messages
+        .filter((message) => {
+          if (typeof message !== "object" || message === null) {
+            return false;
+          }
 
-        const role = (message as { role?: unknown }).role;
-        return (
-          (role === "user" || role === "assistant" || role === "system") &&
-          Array.isArray((message as { parts?: unknown }).parts)
-        );
-      }) as MyUIMessage[])
+          const role = (message as { role?: unknown }).role;
+          return (
+            (role === "user" || role === "assistant") &&
+            Array.isArray((message as { parts?: unknown }).parts)
+          );
+        })
+        .slice(-100) as MyUIMessage[])
     : [];
   const allowedTools = Array.isArray(bodyRecord.allowedTools)
     ? bodyRecord.allowedTools.filter(

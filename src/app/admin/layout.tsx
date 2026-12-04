@@ -5,18 +5,15 @@ import { SettingsProvider } from "@/components/settings/settings-dialog";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/require-user";
+import { requireAdminPage } from "@/lib/require-admin";
 import { validateRequest } from "@/lib/server-validate-request";
-import { redirect } from "next/navigation";
 
 export default async function Layout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const user = await requireUser();
-
-  if (!user.admin) redirect("/home");
+  const user = await requireAdminPage();
 
   const auth = validateRequest().then(async ({ user: authUser }) => {
     if (!authUser) {

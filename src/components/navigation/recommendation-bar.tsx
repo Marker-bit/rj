@@ -35,16 +35,20 @@ export default function RecommendationBar({
   const saveBook = async () => {
     if (!showableRec?.id) return;
     setLoading(true);
-    const res = await saveBookFromRec(showableRec.id);
-    if (res?.error) {
-      toast.error("Возникла проблема при добавлении книги", {
-        description: res.error,
-      });
+    try {
+      const res = await saveBookFromRec(showableRec.id);
+      if (res?.error) {
+        toast.error("Возникла проблема при добавлении книги", {
+          description: res.error,
+        });
+      } else {
+        toast.success("Книга успешно добавлена");
+        void revalidate("recommendations");
+      }
+    } catch {
+      toast.error("Возникла проблема при добавлении книги");
+    } finally {
       setLoading(false);
-    } else {
-      toast.success("Книга успешно добавлена");
-      setLoading(false);
-      void revalidate("recommendations");
     }
   };
 

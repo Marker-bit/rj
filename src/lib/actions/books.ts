@@ -1,6 +1,7 @@
 "use server";
 
 import type { BackgroundColor } from "@/generated/prisma/enums";
+import { startOfToday } from "date-fns";
 import { prettifyError, z } from "zod";
 import { defaultBookOrder, type BookOrder } from "../book-order";
 import { fetchBooks } from "../books";
@@ -134,12 +135,32 @@ export async function saveBookFromRec(recId: string) {
     return { error: "Не авторизован" };
   }
 
-  const rec = await db.recommendation.findFirstOrThrow({
-    where: { id: recId },
+  const today = startOfToday();
+  const rec = await db.recommendation.findFirst({
+    where: {
+      id: recId,
+      published: true,
+      startsOn: { lte: today },
+      endsOn: { gte: today },
+    },
+    include: {
+      createdBooks: {
+        where: { userId: user.id },
+        select: { id: true },
+      },
+    },
   });
 
   if (!rec) {
-    return { error: "Рекомендация не найдена" };
+    return { error: "Рекомендация не найдена" };
+  }
+
+  if (rec.createdBooks.length > 0) {
+    return { error: "Вы уже добавили эту книгу" };
+  }
+
+  if (rec.pages < 1) {
+    return { error: "У рекомендации некорректное количество страниц" };
   }
 
   const book = await db.book.create({

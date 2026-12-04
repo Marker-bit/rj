@@ -5,6 +5,9 @@
  */
 export const DEFAULT_FIELDS_STORAGE_KEY = "fields";
 
+const MAX_DEFAULT_FIELDS = 20;
+const MAX_DEFAULT_FIELD_LENGTH = 60;
+
 export function normalizeDefaultFields(values: unknown): string[] {
   if (!Array.isArray(values)) {
     return [];
@@ -12,8 +15,14 @@ export function normalizeDefaultFields(values: unknown): string[] {
 
   return values
     .filter((value): value is string => typeof value === "string")
-    .map((value) => value.trim())
-    .filter((value) => value.length > 0);
+    .map((value) =>
+      value
+        .replace(/[\r\n\t]+/g, " ")
+        .trim()
+        .slice(0, MAX_DEFAULT_FIELD_LENGTH),
+    )
+    .filter((value) => value.length > 0)
+    .slice(0, MAX_DEFAULT_FIELDS);
 }
 
 export function readDefaultFields(): string[] {
