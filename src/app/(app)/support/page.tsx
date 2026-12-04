@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/require-user";
+import { publicUserSelect } from "@/lib/user-select";
 import AskQuestion from "./ask-question";
 import SupportQuestionCard from "./support-question";
 
@@ -14,7 +15,7 @@ export default async function Page() {
     include: {
       answers: {
         include: {
-          fromUser: true,
+          fromUser: { select: publicUserSelect },
           read: true,
         },
       },

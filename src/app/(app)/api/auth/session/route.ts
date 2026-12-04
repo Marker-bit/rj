@@ -32,5 +32,14 @@ export async function GET(_req: NextRequest) {
       );
     }
   } catch {}
-  return NextResponse.json(result);
+  return NextResponse.json({
+    user: result.user,
+    session: result.session
+      ? {
+          userId: result.session.userId,
+          expiresAt: result.session.expiresAt,
+          fresh: result.session.fresh,
+        }
+      : null,
+  });
 }

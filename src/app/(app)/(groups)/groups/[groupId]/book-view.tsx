@@ -1,6 +1,6 @@
 "use client";
 
-import type { Book, Group, GroupBook } from "@/generated/prisma/browser";
+import type { Group, GroupBook } from "@/generated/prisma/browser";
 import { z } from "zod";
 import { apiFetch } from "@/lib/api-fetch";
 import { BookOpen, Minus, Plus } from "lucide-react";
@@ -28,7 +28,13 @@ export function GroupBookView({
 }: {
   groupBook: GroupBook & {
     group: Group;
-    book: (Book & { readEvents: { pagesRead: number }[] })[];
+    book: {
+      id: string;
+      userId: string;
+      title: string;
+      pages: number;
+      readEvents: { pagesRead: number }[];
+    }[];
   };
   userId: string;
   canManageBooks: boolean;

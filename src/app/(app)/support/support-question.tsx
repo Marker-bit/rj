@@ -4,8 +4,8 @@ import type {
   AnswerRead,
   SupportAnswer,
   SupportQuestion,
-  User,
 } from "@/generated/prisma/browser";
+import type { PublicUser } from "@/lib/user-types";
 import { formatRelative } from "date-fns";
 import { ru } from "date-fns/locale";
 import type { User as LuciaUser } from "lucia";
@@ -22,7 +22,7 @@ export default function SupportQuestionCard({
   currentUser,
 }: {
   question: SupportQuestion & {
-    answers: (SupportAnswer & { fromUser: User; read: AnswerRead[] })[];
+    answers: (SupportAnswer & { fromUser: PublicUser; read: AnswerRead[] })[];
   };
   currentUser: LuciaUser;
 }) {

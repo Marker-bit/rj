@@ -1,13 +1,15 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { authed } from "@/lib/api-route";
+import { ownUserSelect } from "@/lib/user-select";
 
 export const GET = authed(async ({ user }) => {
   const userData = await db.user.findUnique({
     where: {
       id: user.id,
     },
-    include: {
+    select: {
+      ...ownUserSelect,
       follower: true,
       following: true,
     },

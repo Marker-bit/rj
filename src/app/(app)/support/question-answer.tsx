@@ -1,8 +1,5 @@
-import type {
-  AnswerRead,
-  SupportAnswer,
-  User,
-} from "@/generated/prisma/client";
+import type { AnswerRead, SupportAnswer } from "@/generated/prisma/client";
+import type { PublicUser } from "@/lib/user-types";
 import { CheckCheck } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
@@ -17,7 +14,7 @@ export default function QuestionAnswer({
   currentUserId,
 }: {
   answer: SupportAnswer & {
-    fromUser: User;
+    fromUser: PublicUser;
     read: AnswerRead[];
   };
   currentUserId: string;

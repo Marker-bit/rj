@@ -1,3 +1,4 @@
+import { GroupMemberRole } from "@/generated/prisma/enums";
 import { isBookComplete } from "@/lib/reading-events";
 import { BarChartHorizontalBig, ChevronLeft } from "lucide-react";
 import Image from "next/image";
@@ -20,21 +21,11 @@ export default async function Page(props: {
 
   const group = await db.group.findUnique({
     where: { id: params.groupId, members: { some: { userId: user.id } } },
-    include: {
+    select: {
+      id: true,
       members: {
         include: {
           user: { select: publicUserSelect },
-        },
-      },
-      groupBooks: {
-        include: {
-          book: {
-            include: {
-              readEvents: {
-                orderBy: { readAt: "desc" },
-              },
-            },
-          },
         },
       },
     },
@@ -179,18 +170,40 @@ export default async function Page(props: {
           />
         </div>
         <div className="mt-2 flex flex-col">
-          {rating.map((member, i) => (
-            <MemberInfo
-              key={member.userId}
-              currentMember={currentMember!}
-              member={member}
-              i={i}
-              groupBook={groupBook}
-              group={group}
-              pages={ratingDict[member.userId]}
-              savedBook={groupBook.book.find((b) => b.userId === member.userId)}
-            />
-          ))}
+          {rating.map((member, i) => {
+            const rawSavedBook = groupBook.book.find(
+              (b) => b.userId === member.userId,
+            );
+            const canSeeDescription =
+              currentMember!.role !== GroupMemberRole.MEMBER ||
+              currentMember!.userId === member.userId;
+            const savedBook = rawSavedBook
+              ? {
+                  pages: rawSavedBook.pages,
+                  descriptionChanged:
+                    rawSavedBook.description !== groupBook.description,
+                  description: canSeeDescription
+                    ? rawSavedBook.description
+                    : null,
+                }
+              : undefined;
+
+            return (
+              <MemberInfo
+                key={member.userId}
+                currentMember={currentMember!}
+                member={member}
+                i={i}
+                groupBook={{
+                  pages: groupBook.pages,
+                  description: groupBook.description,
+                }}
+                group={{ id: group.id }}
+                pages={ratingDict[member.userId]}
+                savedBook={savedBook}
+              />
+            );
+          })}
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import type { Book, GroupBook, GroupMember } from "@/generated/prisma/client";
+import type { GroupMember } from "@/generated/prisma/client";
 import { GroupMemberRole } from "@/generated/prisma/enums";
 import { Text } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,18 +14,27 @@ export default function ChangedInfo({
   currentMember,
   groupBook,
 }: {
-  book: Book;
+  book: {
+    pages: number;
+    description: string | null;
+    descriptionChanged?: boolean;
+  };
   member: GroupMember;
   currentMember: GroupMember;
-  groupBook: GroupBook;
+  groupBook: {
+    pages: number;
+    description: string;
+  };
 }) {
   const pagesUpdated = book.pages !== groupBook.pages;
+  const descriptionChanged =
+    book.descriptionChanged ?? book.description !== groupBook.description;
   const canSeeDescription =
     currentMember.role !== GroupMemberRole.MEMBER ||
     currentMember.userId === member.userId;
   return (
     <>
-      {book?.description === groupBook.description ? null : (
+      {!descriptionChanged ? null : (
         <Popover>
           <PopoverTrigger asChild>
             <Button variant="outline" size="sm" className="w-fit">

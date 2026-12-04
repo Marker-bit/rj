@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import AnswerQuestion from "@/app/(app)/support/answer-question";
 import { db } from "@/lib/db";
 import { validateRequest } from "@/lib/server-validate-request";
+import { publicUserSelect } from "@/lib/user-select";
 import QuestionButtons from "./question-buttons";
 import ReadButton from "./read-button";
 
@@ -15,8 +16,13 @@ export default async function Page(props: {
   const question = await db.supportQuestion.findUnique({
     where: { id: params.questionId },
     include: {
-      answers: { include: { fromUser: true, read: true } },
-      fromUser: true,
+      answers: {
+        include: {
+          fromUser: { select: publicUserSelect },
+          read: true,
+        },
+      },
+      fromUser: { select: publicUserSelect },
     },
   });
   if (!question) return notFound();
@@ -43,7 +49,9 @@ export default async function Page(props: {
       </div>
       <h1 className="text-3xl font-bold">{question.title}</h1>
       <div>{question.content}</div>
-      <QuestionButtons question={question} />
+      <QuestionButtons
+        question={{ id: question.id, isDone: question.isDone }}
+      />
 
       <div>
         {question.answers.map((answer) => (
