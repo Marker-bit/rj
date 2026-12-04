@@ -4,7 +4,6 @@ import type {
   GroupBookSuggestion,
   GroupMember,
 } from "@/generated/prisma/browser";
-import { GroupMemberRole } from "@/generated/prisma/enums";
 import { BookUser } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
@@ -55,19 +54,13 @@ export function BookSuggestions({
         </DialogHeader>
         <div className="flex flex-col gap-2 p-4">
           {suggestMounted && <SuggestBook groupId={member.groupId} />}
-          {suggestions
-            .filter((s) =>
-              member.role === GroupMemberRole.MEMBER
-                ? s.memberId === member.id
-                : true,
-            )
-            .map((suggestion) => (
-              <Suggestion
-                key={suggestion.id}
-                suggestion={suggestion}
-                role={member.role}
-              />
-            ))}
+          {suggestions.map((suggestion) => (
+            <Suggestion
+              key={suggestion.id}
+              suggestion={suggestion}
+              role={member.role}
+            />
+          ))}
         </div>
       </DrawerDialog>
     </>
