@@ -28,6 +28,10 @@ export async function POST(request: NextRequest) {
     limit: 20,
     windowMs: 15 * 60 * 1000,
   });
+  if (!ipOnlyRateLimit.ok) {
+    return fail("Слишком много попыток", 429);
+  }
+
   const accountKey =
     typeof username === "string" && username.length > 0 ? username : "unknown";
   const ipAccountKey = `login:${ip}:${accountKey}`;
@@ -35,6 +39,10 @@ export async function POST(request: NextRequest) {
     limit: 5,
     windowMs: 15 * 60 * 1000,
   });
+  if (!ipRateLimit.ok) {
+    return fail("Слишком много попыток", 429);
+  }
+
   const accountBucketKey = `login:account:${accountKey}`;
   const accountRateLimit =
     typeof username === "string" && username.length > 0
@@ -43,7 +51,7 @@ export async function POST(request: NextRequest) {
           windowMs: 15 * 60 * 1000,
         })
       : { ok: true, retryAfterMs: 0 };
-  if (!ipOnlyRateLimit.ok || !ipRateLimit.ok || !accountRateLimit.ok) {
+  if (!accountRateLimit.ok) {
     return fail("Слишком много попыток", 429);
   }
 

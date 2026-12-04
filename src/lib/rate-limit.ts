@@ -30,12 +30,25 @@ function evictNonBlockedOverflow(): boolean {
   return buckets.size < MAX_BUCKETS;
 }
 
+function hasTrustedProxy(): boolean {
+  return (
+    process.env.TRUST_PROXY === "true" ||
+    process.env.VERCEL === "1" ||
+    Boolean(process.env.RAILWAY_ENVIRONMENT)
+  );
+}
+
 export function getClientIp(headers: Headers): string {
-  const cfIp =
-    process.env.TRUST_CF_CONNECTING_IP === "true"
-      ? headers.get("cf-connecting-ip")?.trim()
-      : undefined;
-  const realIp = cfIp || headers.get("x-real-ip")?.trim();
+  if (process.env.TRUST_CF_CONNECTING_IP === "true") {
+    const cfIp = headers.get("cf-connecting-ip")?.trim();
+    if (cfIp) {
+      return cfIp;
+    }
+  }
+  if (!hasTrustedProxy()) {
+    return "direct";
+  }
+  const realIp = headers.get("x-real-ip")?.trim();
   if (realIp) {
     return realIp;
   }

@@ -112,4 +112,41 @@ describe("resetPassword", () => {
       where: { userId: "u1" },
     });
   });
+
+  it("does not charge the account bucket when rejected by the IP limit", async () => {
+    process.env.TRUST_PROXY = "true";
+    try {
+      mocks.headers.mockResolvedValue(
+        new Headers({ "x-real-ip": "198.51.100.1" }),
+      );
+      mocks.userFindUnique.mockResolvedValue(null);
+
+      // Exhaust IP limit (10) using unrelated usernames
+      await Promise.all(
+        Array.from({ length: 10 }, (_, i) =>
+          resetPassword({ ...validPayload, username: `other_${i}` }),
+        ),
+      );
+
+      // Now attacker's IP is rate-limited; attempts targeting victim must NOT consume victim's bucket
+      const blockedRes = await resetPassword({
+        ...validPayload,
+        username: "victim",
+      });
+      expect(blockedRes.message).toContain("Слишком много попыток");
+
+      // Legitimate user from another IP still has full account budget
+      mocks.headers.mockResolvedValue(
+        new Headers({ "x-real-ip": "198.51.100.2" }),
+      );
+      mocks.userFindUnique.mockResolvedValue(userWithThreeBooks);
+      const legitRes = await resetPassword({
+        ...validPayload,
+        username: "victim",
+      });
+      expect(legitRes).toEqual({ error: false });
+    } finally {
+      delete process.env.TRUST_PROXY;
+    }
+  });
 });

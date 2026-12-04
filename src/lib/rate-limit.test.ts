@@ -13,6 +13,9 @@ beforeEach(() => {
 
 afterEach(() => {
   delete process.env.TRUST_CF_CONNECTING_IP;
+  delete process.env.TRUST_PROXY;
+  delete process.env.VERCEL;
+  delete process.env.RAILWAY_ENVIRONMENT;
 });
 
 describe("checkRateLimit", () => {
@@ -54,7 +57,17 @@ describe("checkRateLimit", () => {
 });
 
 describe("getClientIp", () => {
-  it("ignores cf-connecting-ip unless TRUST_CF_CONNECTING_IP=true", () => {
+  it("ignores proxy headers on direct connections without a trusted proxy boundary", () => {
+    const headers = new Headers({
+      "cf-connecting-ip": "198.51.100.7",
+      "x-real-ip": "9.9.9.9",
+      "x-forwarded-for": "spoofed-ip, 203.0.113.10",
+    });
+    expect(getClientIp(headers)).toBe("direct");
+  });
+
+  it("ignores cf-connecting-ip unless TRUST_CF_CONNECTING_IP=true and trusts x-real-ip when TRUST_PROXY=true", () => {
+    process.env.TRUST_PROXY = "true";
     const headers = new Headers({
       "cf-connecting-ip": "198.51.100.7",
       "x-real-ip": "9.9.9.9",
@@ -65,7 +78,8 @@ describe("getClientIp", () => {
     expect(getClientIp(headers)).toBe("198.51.100.7");
   });
 
-  it("uses the rightmost x-forwarded-for address instead of the spoofable leftmost", () => {
+  it("uses the rightmost x-forwarded-for address when behind a trusted proxy", () => {
+    process.env.TRUST_PROXY = "true";
     const headers = new Headers({
       "x-forwarded-for": "spoofed-ip, 203.0.113.10",
     });

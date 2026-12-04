@@ -122,7 +122,40 @@ export async function fetchAllowedImageDataUrl(
   }
 
   try {
-    const buffer = Buffer.from(await response.arrayBuffer());
+    let buffer: Buffer;
+    if (response.body) {
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let totalBytes = 0;
+      const readAll = async (): Promise<Buffer | null> => {
+        const { done, value } = await reader.read();
+        if (done) {
+          return Buffer.concat(chunks, totalBytes);
+        }
+        if (value && value.byteLength > 0) {
+          totalBytes += value.byteLength;
+          if (totalBytes > MAX_FETCHED_IMAGE_BYTES) {
+            await reader.cancel();
+            return null;
+          }
+          chunks.push(value);
+        }
+        return readAll();
+      };
+      let streamed: Buffer | null;
+      try {
+        streamed = await readAll();
+      } finally {
+        reader.releaseLock();
+      }
+      if (!streamed) {
+        return null;
+      }
+      buffer = streamed;
+    } else {
+      buffer = Buffer.from(await response.arrayBuffer());
+    }
+
     if (
       buffer.byteLength === 0 ||
       buffer.byteLength > MAX_FETCHED_IMAGE_BYTES

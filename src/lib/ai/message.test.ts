@@ -44,7 +44,7 @@ describe("sanitizeMessagesForProvider", () => {
     ]);
   });
 
-  it("strips file parts and ignores malformed/null parts without throwing", () => {
+  it("strips file parts and ignores malformed/null/non-string-type/missing-approval parts without throwing", () => {
     const messages = [
       {
         id: "m1",
@@ -52,6 +52,8 @@ describe("sanitizeMessagesForProvider", () => {
         parts: [
           null,
           "bad-part",
+          {},
+          { type: 123 },
           {
             type: "file",
             mediaType: "image/png",
@@ -70,12 +72,21 @@ describe("sanitizeMessagesForProvider", () => {
             state: "approval-responded",
             input: { id: "b1" },
           },
+          {
+            type: "tool-deleteBook",
+            toolCallId: "tc3",
+            state: "output-denied",
+            input: { id: "b1" },
+          },
         ],
       },
     ] as unknown as MyUIMessage[];
 
     const sanitized = sanitizeMessagesForProvider(messages);
+    expect(sanitized).toHaveLength(1);
     expect(sanitized[0]?.parts).toEqual([{ type: "text", text: "Hello" }]);
-    expect(sanitized[1]?.parts).toHaveLength(1);
+    expect(() =>
+      convertToModelMessages(sanitized, { ignoreIncompleteToolCalls: true }),
+    ).not.toThrow();
   });
 });

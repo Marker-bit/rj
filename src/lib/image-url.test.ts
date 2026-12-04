@@ -124,4 +124,33 @@ describe("fetchAllowedImageDataUrl", () => {
       ),
     ).toBeNull();
   });
+
+  it("aborts streaming early when decoded bytes exceed 2MB without Content-Length", async () => {
+    let chunksSent = 0;
+    let canceled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksSent += 1;
+        controller.enqueue(new Uint8Array(600_000));
+      },
+      cancel() {
+        canceled = true;
+      },
+    });
+    const streamFetch = vi.fn().mockResolvedValue(
+      new Response(stream, {
+        status: 200,
+        headers: { "content-type": "image/png" },
+      }),
+    );
+
+    const result = await fetchAllowedImageDataUrl(
+      "https://utfs.io/f/stream.png",
+      streamFetch as unknown as typeof fetch,
+    );
+
+    expect(result).toBeNull();
+    expect(canceled).toBe(true);
+    expect(chunksSent).toBeLessThanOrEqual(5);
+  });
 });

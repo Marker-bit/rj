@@ -70,16 +70,19 @@ export async function resetPassword(data: {
     limit: 10,
     windowMs: 60 * 60 * 1000,
   });
+  if (!ipRateLimit.ok) {
+    const minutes = Math.max(1, Math.ceil(ipRateLimit.retryAfterMs / 60_000));
+    return {
+      error: true,
+      message: `Слишком много попыток. Попробуйте снова через ${minutes} мин.`,
+    };
+  }
   const rateLimit = checkRateLimit(`reset:${normalizedUsername}`, {
     limit: 5,
     windowMs: 60 * 60 * 1000,
   });
-  if (!ipRateLimit.ok || !rateLimit.ok) {
-    const retryAfterMs = Math.max(
-      ipRateLimit.retryAfterMs,
-      rateLimit.retryAfterMs,
-    );
-    const minutes = Math.max(1, Math.ceil(retryAfterMs / 60_000));
+  if (!rateLimit.ok) {
+    const minutes = Math.max(1, Math.ceil(rateLimit.retryAfterMs / 60_000));
     return {
       error: true,
       message: `Слишком много попыток. Попробуйте снова через ${minutes} мин.`,
