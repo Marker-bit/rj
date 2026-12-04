@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { PublicUser } from "@/lib/user-types";
 import { dateToString } from "@/lib/date";
+import { isAllowedImageUrl } from "@/lib/image-url";
 import { cn, declOfNum } from "@/lib/utils";
 
 export default function Event({
@@ -39,7 +40,7 @@ export default function Event({
         </div>
       </Link>
       <div className="flex gap-2">
-        {book.coverUrl && (
+        {book.coverUrl && isAllowedImageUrl(book.coverUrl) && (
           <Image
             src={book.coverUrl}
             alt={`Обложка книги «${book.title}»`}
