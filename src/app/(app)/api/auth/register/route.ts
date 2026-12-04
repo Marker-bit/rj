@@ -1,7 +1,7 @@
 import { hash } from "@node-rs/argon2";
 import { cookies } from "next/headers";
 import { type NextRequest, NextResponse } from "next/server";
-import { lucia } from "@/lib/auth";
+import { createSessionPayload, lucia } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { checkClientRateLimit, getClientIp } from "@/lib/rate-limit";
 import { validateRequest } from "@/lib/server-validate-request";
@@ -54,6 +54,7 @@ export async function POST(request: NextRequest) {
   }
 
   const hashedPassword = await hash(password);
+  const initialSession = createSessionPayload();
 
   let createdUser: { id: string };
   try {
@@ -64,6 +65,9 @@ export async function POST(request: NextRequest) {
         active: true,
         firstName: firstName,
         lastName: lastName,
+        sessions: {
+          create: initialSession,
+        },
       },
       select: { id: true },
     });
@@ -79,8 +83,7 @@ export async function POST(request: NextRequest) {
     throw error;
   }
 
-  const session = await lucia.createSession(createdUser.id, {});
-  const sessionCookie = lucia.createSessionCookie(session.id);
+  const sessionCookie = lucia.createSessionCookie(initialSession.id);
   (await cookies()).set(
     sessionCookie.name,
     sessionCookie.value,

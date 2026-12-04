@@ -7,6 +7,13 @@ import { db } from "./db";
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
+export function createSessionPayload() {
+  return {
+    id: generateIdFromEntropySize(25),
+    expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+  };
+}
+
 const adapter = new PrismaAdapter(db.session, db.user);
 
 export const lucia = new Lucia(adapter, {
@@ -51,15 +58,15 @@ export async function createSessionIfPasswordCurrent(
     if (rows[0]?.hashedPassword !== verifiedHashedPassword) {
       return null;
     }
-    const id = generateIdFromEntropySize(25);
+    const session = createSessionPayload();
     await tx.session.create({
       data: {
-        id,
+        id: session.id,
         userId,
-        expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+        expiresAt: session.expiresAt,
       },
     });
-    return { id };
+    return { id: session.id };
   });
 }
 
