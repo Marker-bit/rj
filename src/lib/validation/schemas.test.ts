@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   bookSchema,
+  buildSettingsPatchPayload,
+  createSettingsFormSchema,
   registerSchema,
   resetPasswordSchema,
   settingsSchema,
@@ -202,5 +204,60 @@ describe("submittedPageNumber", () => {
   it("accepts a whole page count from a form or JSON", () => {
     expect(submittedPageNumber.parse("123")).toBe(123);
     expect(submittedPageNumber.parse(2147483647)).toBe(2147483647);
+  });
+});
+
+describe("createSettingsFormSchema / buildSettingsPatchPayload", () => {
+  const legacyAvatar = "https://legacy.cdn.example/old-avatar.png";
+  const baseValues = {
+    username: "alice",
+    firstName: "Alice",
+    lastName: "Reader",
+    avatarUrl: legacyAvatar,
+    shareFollowers: "NONE" as const,
+    shareSubscriptions: "NONE" as const,
+    shareStats: "ALL" as const,
+    hideActivity: true,
+  };
+
+  it("allows saving unrelated settings with an unchanged legacy avatar and omits avatarUrl from the PATCH payload", () => {
+    const schema = createSettingsFormSchema(legacyAvatar);
+    const parsed = schema.safeParse(baseValues);
+    expect(parsed.success).toBe(true);
+    if (!parsed.success) return;
+
+    const payload = buildSettingsPatchPayload(parsed.data, legacyAvatar);
+    expect("avatarUrl" in payload).toBe(false);
+    expect(payload.hideActivity).toBe(true);
+    expect(payload.shareStats).toBe("ALL");
+  });
+
+  it("allows clearing or replacing a legacy avatar with an allowlisted URL while rejecting new untrusted URLs", () => {
+    const schema = createSettingsFormSchema(legacyAvatar);
+
+    const cleared = schema.safeParse({ ...baseValues, avatarUrl: "" });
+    expect(cleared.success).toBe(true);
+    if (cleared.success) {
+      expect(
+        buildSettingsPatchPayload(cleared.data, legacyAvatar),
+      ).toMatchObject({ avatarUrl: "" });
+    }
+
+    const replaced = schema.safeParse({
+      ...baseValues,
+      avatarUrl: "https://utfs.io/f/new-avatar.png",
+    });
+    expect(replaced.success).toBe(true);
+    if (replaced.success) {
+      expect(
+        buildSettingsPatchPayload(replaced.data, legacyAvatar),
+      ).toMatchObject({ avatarUrl: "https://utfs.io/f/new-avatar.png" });
+    }
+
+    const evil = schema.safeParse({
+      ...baseValues,
+      avatarUrl: "https://evil.example/ssrf.png",
+    });
+    expect(evil.success).toBe(false);
   });
 });

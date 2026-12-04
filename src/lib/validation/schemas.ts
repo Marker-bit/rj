@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { USERNAME_MESSAGE, USERNAME_REGEX } from "@/lib/api-validate";
-import { optionalImageUrlSchema } from "@/lib/image-url";
+import { isAllowedImageUrl, optionalImageUrlSchema } from "@/lib/image-url";
 
 export const registerSchema = z.object({
   username: z
@@ -106,3 +106,33 @@ export const resetPasswordSchema = z
     path: ["confirmPassword"],
     message: "Пароли не совпадают",
   });
+
+/**
+ * Client settings form schema that allows a user's unchanged legacy avatar URL
+ * (which is omitted from the PATCH body) while still enforcing the image host
+ * allowlist on any replacement URL.
+ */
+export function createSettingsFormSchema(currentAvatarUrl: string) {
+  return settingsSchema.extend({
+    avatarUrl: z
+      .string()
+      .optional()
+      .refine(
+        (val) => !val || val === currentAvatarUrl || isAllowedImageUrl(val),
+        { message: "Недопустимый URL изображения" },
+      ),
+  });
+}
+
+export function buildSettingsPatchPayload(
+  values: z.infer<typeof settingsSchema>,
+  currentAvatarUrl: string,
+): Omit<z.infer<typeof settingsSchema>, "avatarUrl"> & {
+  avatarUrl?: string;
+} {
+  if ((values.avatarUrl ?? "") === currentAvatarUrl) {
+    const { avatarUrl: _unchangedAvatar, ...rest } = values;
+    return rest;
+  }
+  return values;
+}
