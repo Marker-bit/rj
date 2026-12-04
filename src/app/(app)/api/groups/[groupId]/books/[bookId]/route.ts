@@ -1,14 +1,20 @@
 import { GroupMemberRole } from "@/generated/prisma/enums";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { authed } from "@/lib/api-route";
+import { authed, fail } from "@/lib/api-route";
+import { groupBookSchema } from "@/lib/validation/schemas";
 
 export const PATCH = authed<{ groupId: string; bookId: string }>(
   async ({ req, user, params }) => {
-    const data = await req.json();
-    const { title, author, pages, description, coverUrl } = data;
+    const parsed = groupBookSchema.safeParse(
+      await req.json().catch(() => null),
+    );
+    if (!parsed.success) {
+      return fail("Некорректные данные книги", 400);
+    }
+    const { title, author, pages, description, coverUrl } = parsed.data;
 
-    await db.groupBook.update({
+    const updated = await db.groupBook.updateMany({
       where: {
         groupId: params.groupId,
         id: params.bookId,
@@ -27,10 +33,14 @@ export const PATCH = authed<{ groupId: string; bookId: string }>(
         title,
         author,
         pages,
-        description,
-        coverUrl,
+        description: description ?? "",
+        coverUrl: coverUrl || null,
       },
     });
+
+    if (updated.count === 0) {
+      return fail("Книга не найдена или недостаточно прав", 404);
+    }
 
     return NextResponse.json({ success: true }, { status: 200 });
   },
@@ -38,7 +48,7 @@ export const PATCH = authed<{ groupId: string; bookId: string }>(
 
 export const DELETE = authed<{ groupId: string; bookId: string }>(
   async ({ user, params }) => {
-    await db.groupBook.delete({
+    const deleted = await db.groupBook.deleteMany({
       where: {
         groupId: params.groupId,
         id: params.bookId,
@@ -54,6 +64,10 @@ export const DELETE = authed<{ groupId: string; bookId: string }>(
         },
       },
     });
+
+    if (deleted.count === 0) {
+      return fail("Книга не найдена или недостаточно прав", 404);
+    }
 
     return NextResponse.json({ success: true }, { status: 200 });
   },

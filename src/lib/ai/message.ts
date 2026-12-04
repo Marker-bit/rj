@@ -39,20 +39,17 @@ export function sanitizeMessagesForProvider(
       // serialize the following tool message without content. Convert a denied
       // approval into the regular output-denied state so the provider receives
       // a proper tool result.
-      if (
-        isToolUIPart(part) &&
-        part.state === "approval-responded" &&
-        !part.approval.approved
-      ) {
-        parts.push({
-          ...part,
-          state: "output-denied",
-          approval: { ...part.approval, approved: false },
-        } as unknown as MyUIMessagePart);
-        continue;
+      if (isToolUIPart(part)) {
+        if (part.state === "approval-responded" && !part.approval.approved) {
+          parts.push({
+            ...part,
+            state: "output-denied",
+            approval: { ...part.approval, approved: false },
+          } as unknown as MyUIMessagePart);
+          continue;
+        }
+        parts.push(part);
       }
-
-      parts.push(part);
     }
 
     if (parts.length === 0) {

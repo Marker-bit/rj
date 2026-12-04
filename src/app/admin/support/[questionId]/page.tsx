@@ -2,6 +2,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import AnswerQuestion from "@/app/(app)/support/answer-question";
 import { db } from "@/lib/db";
+import { isAllowedImageUrl } from "@/lib/image-url";
 import { validateRequest } from "@/lib/server-validate-request";
 import { publicUserSelect } from "@/lib/user-select";
 import QuestionButtons from "./question-buttons";
@@ -29,15 +30,16 @@ export default async function Page(props: {
   return (
     <div className="m-2 flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        {question.fromUser.avatarUrl && (
-          <Image
-            src={question.fromUser.avatarUrl}
-            alt={"avatar"}
-            width={48}
-            height={48}
-            className="size-10 rounded-full"
-          />
-        )}
+        {question.fromUser.avatarUrl &&
+          isAllowedImageUrl(question.fromUser.avatarUrl) && (
+            <Image
+              src={question.fromUser.avatarUrl}
+              alt={"avatar"}
+              width={48}
+              height={48}
+              className="size-10 rounded-full"
+            />
+          )}
         <div className="flex flex-col">
           <div>
             {question.fromUser.firstName} {question.fromUser.lastName}
@@ -57,15 +59,16 @@ export default async function Page(props: {
         {question.answers.map((answer) => (
           <div key={answer.id} className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
-              {answer.fromUser.avatarUrl && (
-                <Image
-                  src={answer.fromUser.avatarUrl}
-                  alt={"avatar"}
-                  width={48}
-                  height={48}
-                  className="size-10 rounded-full"
-                />
-              )}
+              {answer.fromUser.avatarUrl &&
+                isAllowedImageUrl(answer.fromUser.avatarUrl) && (
+                  <Image
+                    src={answer.fromUser.avatarUrl}
+                    alt={"avatar"}
+                    width={48}
+                    height={48}
+                    className="size-10 rounded-full"
+                  />
+                )}
               <div className="flex flex-col">
                 <div>
                   {answer.fromUser.firstName} {answer.fromUser.lastName}

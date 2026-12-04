@@ -4,6 +4,7 @@ import { openrouter } from "@openrouter/ai-sdk-provider";
 import { generateObject } from "ai";
 import z from "zod";
 import { db } from "../db";
+import { isBase64ImageDataUrl } from "../image-url";
 import { validateRequest } from "../server-validate-request";
 
 const IMAGE_MODEL = "qwen/qwen3-vl-30b-a3b-thinking";
@@ -20,6 +21,12 @@ export async function generateBookData(base64File: string) {
     },
   });
   if (!aiEnabled) return { book: null };
+  if (typeof base64File !== "string" || !isBase64ImageDataUrl(base64File)) {
+    return {
+      book: null,
+      additionalInfo: "Некорректный формат изображения",
+    };
+  }
 
   const res = await generateObject({
     model: openrouter(IMAGE_MODEL),

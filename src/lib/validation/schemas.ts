@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { USERNAME_MESSAGE, USERNAME_REGEX } from "@/lib/api-validate";
+import { optionalImageUrlSchema } from "@/lib/image-url";
 
 export const registerSchema = z.object({
   username: z
@@ -25,7 +26,7 @@ export const settingsSchema = z.object({
   username: z.string().regex(USERNAME_REGEX, USERNAME_MESSAGE),
   firstName: z.string().trim().min(1, "Требуется имя").max(50),
   lastName: z.string().trim().max(50, "Максимум 50 символов").optional(),
-  avatarUrl: z.string().optional(),
+  avatarUrl: optionalImageUrlSchema,
   shareSubscriptions: z
     .enum(["ALL", "SUBS", "NONE"])
     .default("NONE")
@@ -46,9 +47,9 @@ export const submittedPageNumber = z
 export const groupBookSchema = z.object({
   title: z.string().min(1),
   author: z.string().min(1),
-  pages: z.coerce.number<number>().min(1),
+  pages: z.coerce.number<number>().pipe(positivePageNumber),
   description: z.string().optional(),
-  coverUrl: z.string().optional(),
+  coverUrl: optionalImageUrlSchema,
 });
 
 export const bookSchema = z.object({
@@ -56,7 +57,7 @@ export const bookSchema = z.object({
   author: z.string().min(1),
   pages: z.coerce.number<number>().pipe(positivePageNumber),
   description: z.string().optional(),
-  coverUrl: z.string().optional(),
+  coverUrl: optionalImageUrlSchema,
   fields: z.array(
     z.object({
       title: z.string({ error: "Название поля обязательно" }),

@@ -6,6 +6,7 @@ import {
   HoverCardTrigger,
 } from "@/components/ui/hover-card";
 import { dateToString } from "@/lib/date";
+import { isAllowedImageUrl } from "@/lib/image-url";
 import { declOfNum } from "@/lib/utils";
 
 export default function AdminBookView({ book }: { book: Book }) {
@@ -14,7 +15,7 @@ export default function AdminBookView({ book }: { book: Book }) {
       <HoverCardTrigger className="flex flex-col gap-2 rounded-md border p-2">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            {book.coverUrl && (
+            {book.coverUrl && isAllowedImageUrl(book.coverUrl) && (
               <Image
                 src={book.coverUrl}
                 alt={book.title}
