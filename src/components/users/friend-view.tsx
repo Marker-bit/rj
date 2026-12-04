@@ -125,7 +125,7 @@ export function FriendView({
           </div>
         </div>
       </Link>
-      {currentUserId !== null &&
+      {typeof currentUserId === "string" &&
         currentUserId !== friend.id &&
         (followingRes === undefined && userQuery.isPending ? (
           <Skeleton className="h-8 w-28 shrink-0 rounded-full" />
