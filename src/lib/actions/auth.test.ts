@@ -177,5 +177,26 @@ describe("resetPassword", () => {
       username: "same_user",
     });
     expect(sixth.message).toContain("Слишком много попыток");
+
+    // Account literally named "unidentified" must not collide with the
+    // process-wide `reset:unidentified` fallback bucket
+    mocks.userFindUnique.mockClear();
+    const unidentifiedAttempts = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        resetPassword({ ...validPayload, username: "unidentified" }),
+      ),
+    );
+    expect(
+      unidentifiedAttempts.every(
+        (r) => !r.message?.includes("Слишком много попыток"),
+      ),
+    ).toBe(true);
+    expect(mocks.userFindUnique).toHaveBeenCalledTimes(5);
+
+    const sixthUnidentified = await resetPassword({
+      ...validPayload,
+      username: "unidentified",
+    });
+    expect(sixthUnidentified.message).toContain("Слишком много попыток");
   });
 });

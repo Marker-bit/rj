@@ -84,50 +84,34 @@ export type ClientRateLimitPolicy = {
   unidentified: RateLimitWindow;
 };
 
-export function isRateLimited(
-  key: string,
-  { limit }: { limit: number },
-  now: number = Date.now(),
-): { ok: boolean; retryAfterMs: number } {
-  const entry = buckets.get(key);
-  if (!entry || entry.resetAt <= now) {
-    return { ok: true, retryAfterMs: 0 };
-  }
-  if (entry.count >= limit) {
-    return { ok: false, retryAfterMs: entry.resetAt - now };
-  }
-  return { ok: true, retryAfterMs: 0 };
-}
-
-export function isClientRateLimited(
-  namespace: string,
-  ip: string | null,
-  policy: ClientRateLimitPolicy,
-  now: number = Date.now(),
-): { ok: boolean; retryAfterMs: number } {
-  if (ip !== null) {
-    return isRateLimited(`${namespace}:ip:${ip}`, policy.perIp, now);
-  }
-  return isRateLimited(`${namespace}:unidentified`, policy.unidentified, now);
-}
-
 export function checkClientRateLimit(
   namespace: string,
   ip: string | null,
   policy: ClientRateLimitPolicy,
   now: number = Date.now(),
-): { ok: boolean; retryAfterMs: number } {
+): { ok: boolean; retryAfterMs: number; resetAt: number } {
   if (ip !== null) {
     return checkRateLimit(`${namespace}:ip:${ip}`, policy.perIp, now);
   }
   return checkRateLimit(`${namespace}:unidentified`, policy.unidentified, now);
 }
 
+export function releaseClientRateLimit(
+  namespace: string,
+  ip: string | null,
+  resetAt: number,
+  now: number = Date.now(),
+) {
+  const key =
+    ip !== null ? `${namespace}:ip:${ip}` : `${namespace}:unidentified`;
+  releaseRateLimit(key, resetAt, now);
+}
+
 export function checkRateLimit(
   key: string,
   { limit, windowMs }: { limit: number; windowMs: number },
   now: number = Date.now(),
-): { ok: boolean; retryAfterMs: number } {
+): { ok: boolean; retryAfterMs: number; resetAt: number } {
   const entry = buckets.get(key);
   if (!entry || entry.resetAt <= now) {
     if (entry) {
@@ -140,18 +124,38 @@ export function checkRateLimit(
       if (buckets.size >= MAX_BUCKETS && !evictNonBlockedOverflow()) {
         // Every slot holds an active blocked bucket; fail closed so flooding
         // cannot evict active lockouts.
-        return { ok: false, retryAfterMs: windowMs };
+        return { ok: false, retryAfterMs: windowMs, resetAt: now + windowMs };
       }
     }
-    buckets.set(key, { count: 1, limit, resetAt: now + windowMs });
-    return { ok: true, retryAfterMs: 0 };
+    const resetAt = now + windowMs;
+    buckets.set(key, { count: 1, limit, resetAt });
+    return { ok: true, retryAfterMs: 0, resetAt };
+  }
+  entry.limit = limit;
+  if (entry.count >= limit) {
+    return {
+      ok: false,
+      retryAfterMs: entry.resetAt - now,
+      resetAt: entry.resetAt,
+    };
   }
   entry.count += 1;
-  entry.limit = limit;
-  if (entry.count > limit) {
-    return { ok: false, retryAfterMs: entry.resetAt - now };
+  return { ok: true, retryAfterMs: 0, resetAt: entry.resetAt };
+}
+
+export function releaseRateLimit(
+  key: string,
+  resetAt: number,
+  now: number = Date.now(),
+) {
+  const entry = buckets.get(key);
+  if (!entry || entry.resetAt !== resetAt || entry.resetAt <= now) {
+    return;
   }
-  return { ok: true, retryAfterMs: 0 };
+  entry.count -= 1;
+  if (entry.count <= 0) {
+    buckets.delete(key);
+  }
 }
 
 export function clearRateLimit(key: string) {

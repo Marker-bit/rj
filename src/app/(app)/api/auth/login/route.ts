@@ -8,8 +8,8 @@ import {
   checkRateLimit,
   clearRateLimit,
   getClientIp,
-  isClientRateLimited,
-  isRateLimited,
+  releaseClientRateLimit,
+  releaseRateLimit,
 } from "@/lib/rate-limit";
 import { validateRequest } from "@/lib/server-validate-request";
 import { fail } from "@/lib/api-route";
@@ -40,38 +40,43 @@ export async function POST(request: NextRequest) {
   const ip = getClientIp(request.headers);
   const hasUsername = typeof username === "string" && username.length > 0;
   const accountKey = hasUsername ? username : "unknown";
-  const ipAccountKey = ip !== null ? `login:${ip}:${accountKey}` : null;
+  const ipAccountKey =
+    ip !== null ? `login:ip-account:${ip}:${accountKey}` : null;
   const accountBucketKey = `login:account:${accountKey}`;
 
-  if (!isClientRateLimited("login", ip, LOGIN_CLIENT_POLICY).ok) {
-    return fail("Слишком много попыток", 429);
-  }
-  if (
-    ipAccountKey !== null &&
-    !isRateLimited(ipAccountKey, LOGIN_IP_ACCOUNT_LIMIT).ok
-  ) {
-    return fail("Слишком много попыток", 429);
-  }
-  if (hasUsername && !isRateLimited(accountBucketKey, LOGIN_ACCOUNT_LIMIT).ok) {
+  // Reserve capacity synchronously before any async DB/Argon2 work so
+  // concurrent bursts cannot bypass failure limits or fail open under table
+  // saturation. Slots are released on valid credentials.
+  const clientSlot = checkClientRateLimit("login", ip, LOGIN_CLIENT_POLICY);
+  if (!clientSlot.ok) {
     return fail("Слишком много попыток", 429);
   }
 
-  const recordFailure = () => {
-    checkClientRateLimit("login", ip, LOGIN_CLIENT_POLICY);
-    if (ipAccountKey !== null) {
-      checkRateLimit(ipAccountKey, LOGIN_IP_ACCOUNT_LIMIT);
+  const ipAccountSlot =
+    ipAccountKey !== null
+      ? checkRateLimit(ipAccountKey, LOGIN_IP_ACCOUNT_LIMIT)
+      : null;
+  if (ipAccountSlot && !ipAccountSlot.ok) {
+    releaseClientRateLimit("login", ip, clientSlot.resetAt);
+    return fail("Слишком много попыток", 429);
+  }
+
+  const accountSlot = hasUsername
+    ? checkRateLimit(accountBucketKey, LOGIN_ACCOUNT_LIMIT)
+    : null;
+  if (accountSlot && !accountSlot.ok) {
+    releaseClientRateLimit("login", ip, clientSlot.resetAt);
+    if (ipAccountKey !== null && ipAccountSlot) {
+      releaseRateLimit(ipAccountKey, ipAccountSlot.resetAt);
     }
-    if (hasUsername) {
-      checkRateLimit(accountBucketKey, LOGIN_ACCOUNT_LIMIT);
-    }
-  };
+    return fail("Слишком много попыток", 429);
+  }
 
   if (
     typeof username !== "string" ||
     typeof password !== "string" ||
     password.length > 256
   ) {
-    recordFailure();
     return fail("Неправильный логин или пароль", 400);
   }
 
@@ -84,6 +89,7 @@ export async function POST(request: NextRequest) {
     const validPassword = await verify(user.hashedPassword, password);
 
     if (validPassword) {
+      releaseClientRateLimit("login", ip, clientSlot.resetAt);
       if (ipAccountKey !== null) {
         clearRateLimit(ipAccountKey);
       }
@@ -98,12 +104,10 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({ id: user.id }, { status: 200 });
     } else {
-      recordFailure();
       return fail("Неправильный логин или пароль", 400);
     }
   }
 
-  recordFailure();
   return fail("Неправильный логин или пароль", 400);
 }
 

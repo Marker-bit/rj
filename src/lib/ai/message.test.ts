@@ -155,12 +155,41 @@ describe("sanitizeMessagesForProvider", () => {
             approval: { id: 999 },
           },
           {
+            type: "tool-deleteBook",
+            toolCallId: "bad-requested-has-approved",
+            state: "approval-requested",
+            input: { id: "b1" },
+            approval: { id: "a5", approved: true },
+          },
+          {
+            type: "tool-deleteBook",
+            toolCallId: "bad-requested-has-reason",
+            state: "approval-requested",
+            input: { id: "b1" },
+            approval: { id: "a6", reason: "unexpected" },
+          },
+          {
+            type: "tool-deleteBook",
+            toolCallId: "bad-input-available-approval",
+            state: "input-available",
+            input: { id: "b1" },
+            approval: { id: "a7" },
+          },
+          {
             type: "tool-getAllBooks",
             toolCallId: "bad-output-available-approval",
             state: "output-available",
             input: {},
             output: [],
             approval: { id: null },
+          },
+          {
+            type: "tool-getAllBooks",
+            toolCallId: "bad-output-available-denied-approval",
+            state: "output-available",
+            input: {},
+            output: [],
+            approval: { id: "a8", approved: false },
           },
           // Valid approval turns that must survive sanitization and satisfy modelMessageSchema
           {
@@ -183,6 +212,14 @@ describe("sanitizeMessagesForProvider", () => {
             state: "approval-requested",
             input: { id: "b3" },
             approval: { id: "ap-3" },
+          },
+          {
+            type: "tool-deleteBook",
+            toolCallId: "valid-output-with-approval",
+            state: "output-available",
+            input: { id: "b4" },
+            output: { ok: true },
+            approval: { id: "ap-4", approved: true },
           },
         ],
       },
@@ -212,6 +249,14 @@ describe("sanitizeMessagesForProvider", () => {
         input: { id: "b3" },
         approval: { id: "ap-3" },
       },
+      {
+        type: "tool-deleteBook",
+        toolCallId: "valid-output-with-approval",
+        state: "output-available",
+        input: { id: "b4" },
+        output: { ok: true },
+        approval: { id: "ap-4", approved: true },
+      },
     ]);
 
     const modelMessages = convertToModelMessages(sanitized, {
@@ -221,5 +266,12 @@ describe("sanitizeMessagesForProvider", () => {
     for (const modelMessage of modelMessages) {
       expect(modelMessageSchema.safeParse(modelMessage).success).toBe(true);
     }
+    // Pending approval-requested ("ap-3") must not emit an approval response
+    const approvalResponseIds = modelMessages
+      .filter((m) => m.role === "tool")
+      .flatMap((m) => m.content)
+      .filter((p) => p.type === "tool-approval-response")
+      .map((p) => p.approvalId);
+    expect(approvalResponseIds).toEqual(["ap-1", "ap-2", "ap-4"]);
   });
 });

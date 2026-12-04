@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetRateLimitBucketsForTest } from "@/lib/rate-limit";
+import { checkRateLimit, resetRateLimitBucketsForTest } from "@/lib/rate-limit";
 
 const mocks = vi.hoisted(() => ({
   verify: vi.fn(),
@@ -48,6 +48,19 @@ function makeLoginRequest(
   });
 }
 
+async function runSequential<T>(
+  count: number,
+  fn: (index: number) => Promise<T>,
+  index = 0,
+  acc: T[] = [],
+): Promise<T[]> {
+  if (index >= count) {
+    return acc;
+  }
+  acc.push(await fn(index));
+  return runSequential(count, fn, index + 1, acc);
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   resetRateLimitBucketsForTest();
@@ -74,10 +87,8 @@ describe("POST /api/auth/login rate limiting", () => {
     });
     mocks.verify.mockResolvedValue(true);
 
-    const responses = await Promise.all(
-      Array.from({ length: 25 }, (_, i) =>
-        POST(makeLoginRequest({ username: `user_${i}`, password: "correct" })),
-      ),
+    const responses = await runSequential(25, (i) =>
+      POST(makeLoginRequest({ username: `user_${i}`, password: "correct" })),
     );
     expect(responses.every((res) => res.status === 200)).toBe(true);
   });
@@ -111,6 +122,55 @@ describe("POST /api/auth/login rate limiting", () => {
     expect(lockedRes.status).toBe(429);
   });
 
+  it("blocks concurrent bursts while password verification is pending", async () => {
+    process.env.TRUST_PROXY = "true";
+    mocks.userFindFirst.mockResolvedValue({
+      id: "u1",
+      hashedPassword: "hash",
+    });
+
+    let resolveVerify!: (valid: boolean) => void;
+    const pendingVerify = new Promise<boolean>((resolve) => {
+      resolveVerify = resolve;
+    });
+    mocks.verify.mockReturnValue(pendingVerify);
+
+    // Launch 10 concurrent wrong-password requests for the same IP + account (limit 5)
+    const inFlight = Array.from({ length: 10 }, () =>
+      POST(
+        makeLoginRequest(
+          { username: "alice", password: "wrong" },
+          { "x-real-ip": "198.51.100.42" },
+        ),
+      ),
+    );
+
+    // Release pending verifications after all requests have entered the handler
+    await Promise.resolve();
+    await Promise.resolve();
+    resolveVerify(false);
+
+    const responses = await Promise.all(inFlight);
+    const statuses = responses.map((res) => res.status);
+    expect(statuses.filter((s) => s === 400)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(5);
+    expect(mocks.verify).toHaveBeenCalledTimes(5);
+  });
+
+  it("fails closed without hitting the database or Argon2 when the rate-limit table is saturated", async () => {
+    const now = Date.now();
+    for (let i = 0; i < 10_000; i += 1) {
+      checkRateLimit(`saturated:${i}`, { limit: 1, windowMs: 60_000 }, now);
+    }
+
+    const res = await POST(
+      makeLoginRequest({ username: "fresh_user", password: "password123" }),
+    );
+    expect(res.status).toBe(429);
+    expect(mocks.userFindFirst).not.toHaveBeenCalled();
+    expect(mocks.verify).not.toHaveBeenCalled();
+  });
+
   it("applies tight per-IP failure limits behind a trusted proxy without charging victim accounts or blocking successful logins", async () => {
     process.env.TRUST_PROXY = "true";
     mocks.userFindFirst.mockResolvedValue({
@@ -118,15 +178,13 @@ describe("POST /api/auth/login rate limiting", () => {
       hashedPassword: "hash",
     });
 
-    // Successful logins behind a shared NAT IP never burn the failure quota
+    // Sequential successful logins behind a shared NAT IP never burn the failure quota
     mocks.verify.mockResolvedValue(true);
-    const okResponses = await Promise.all(
-      Array.from({ length: 25 }, (_, i) =>
-        POST(
-          makeLoginRequest(
-            { username: `nat_user_${i}`, password: "correct" },
-            { "x-real-ip": "203.0.113.50" },
-          ),
+    const okResponses = await runSequential(25, (i) =>
+      POST(
+        makeLoginRequest(
+          { username: `nat_user_${i}`, password: "correct" },
+          { "x-real-ip": "203.0.113.50" },
         ),
       ),
     );

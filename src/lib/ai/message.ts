@@ -21,15 +21,15 @@ type MyUIMessagePart = UIMessagePart<
   InferUITools<ReturnType<typeof toolSetForUser>>
 >;
 
-type NormalizedApproval = {
-  id: string;
-  approved?: boolean;
-  reason?: string;
-};
+type NormalizedApproval =
+  | { id: string }
+  | { id: string; approved: boolean; reason?: string };
+
+type ApprovalMode = "requested" | "responded" | "approved-only" | "denied-only";
 
 function parseToolApproval(
   value: unknown,
-  requireApproved: boolean,
+  mode: ApprovalMode,
 ): NormalizedApproval | null {
   if (typeof value !== "object" || value === null) {
     return null;
@@ -38,10 +38,19 @@ function parseToolApproval(
   if (typeof record.id !== "string" || record.id.length === 0) {
     return null;
   }
-  if (record.approved !== undefined && typeof record.approved !== "boolean") {
+  if (mode === "requested") {
+    if (record.approved !== undefined || record.reason !== undefined) {
+      return null;
+    }
+    return { id: record.id };
+  }
+  if (typeof record.approved !== "boolean") {
     return null;
   }
-  if (requireApproved && typeof record.approved !== "boolean") {
+  if (mode === "approved-only" && record.approved !== true) {
+    return null;
+  }
+  if (mode === "denied-only" && record.approved !== false) {
     return null;
   }
   if (record.reason !== undefined && typeof record.reason !== "string") {
@@ -49,7 +58,7 @@ function parseToolApproval(
   }
   return {
     id: record.id,
-    ...(record.approved !== undefined ? { approved: record.approved } : {}),
+    approved: record.approved,
     ...(record.reason !== undefined ? { reason: record.reason } : {}),
   };
 }
@@ -91,9 +100,20 @@ export function sanitizeMessagesForProvider(
         }
         const approval = (part as { approval?: unknown }).approval;
 
-        if (part.state === "output-denied") {
-          const parsedApproval = parseToolApproval(approval, true);
-          if (!parsedApproval || parsedApproval.approved !== false) {
+        if (
+          part.state === "input-streaming" ||
+          part.state === "input-available"
+        ) {
+          if (approval !== undefined) {
+            continue;
+          }
+          parts.push(part);
+          continue;
+        }
+
+        if (part.state === "approval-requested") {
+          const parsedApproval = parseToolApproval(approval, "requested");
+          if (!parsedApproval) {
             continue;
           }
           parts.push({
@@ -104,8 +124,8 @@ export function sanitizeMessagesForProvider(
         }
 
         if (part.state === "approval-responded") {
-          const parsedApproval = parseToolApproval(approval, true);
-          if (!parsedApproval) {
+          const parsedApproval = parseToolApproval(approval, "responded");
+          if (!parsedApproval || !("approved" in parsedApproval)) {
             continue;
           }
           if (!parsedApproval.approved) {
@@ -126,8 +146,8 @@ export function sanitizeMessagesForProvider(
           continue;
         }
 
-        if (part.state === "approval-requested") {
-          const parsedApproval = parseToolApproval(approval, false);
+        if (part.state === "output-denied") {
+          const parsedApproval = parseToolApproval(approval, "denied-only");
           if (!parsedApproval) {
             continue;
           }
@@ -138,19 +158,29 @@ export function sanitizeMessagesForProvider(
           continue;
         }
 
-        if (approval !== undefined) {
-          const parsedApproval = parseToolApproval(approval, false);
-          if (!parsedApproval) {
+        if (
+          part.state === "output-available" ||
+          part.state === "output-error"
+        ) {
+          if (
+            part.state === "output-error" &&
+            typeof (part as { errorText?: unknown }).errorText !== "string"
+          ) {
             continue;
           }
-          parts.push({
-            ...part,
-            approval: parsedApproval,
-          } as unknown as MyUIMessagePart);
-          continue;
+          if (approval !== undefined) {
+            const parsedApproval = parseToolApproval(approval, "approved-only");
+            if (!parsedApproval) {
+              continue;
+            }
+            parts.push({
+              ...part,
+              approval: parsedApproval,
+            } as unknown as MyUIMessagePart);
+            continue;
+          }
+          parts.push(part);
         }
-
-        parts.push(part);
       }
     }
 

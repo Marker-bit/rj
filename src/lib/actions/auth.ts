@@ -81,7 +81,7 @@ export async function resetPassword(data: {
       message: `Слишком много попыток. Попробуйте снова через ${minutes} мин.`,
     };
   }
-  const rateLimit = checkRateLimit(`reset:${normalizedUsername}`, {
+  const rateLimit = checkRateLimit(`reset:account:${normalizedUsername}`, {
     limit: 5,
     windowMs: 60 * 60 * 1000,
   });

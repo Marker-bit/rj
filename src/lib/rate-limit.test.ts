@@ -5,8 +5,8 @@ import {
   clearRateLimit,
   getClientIp,
   getRateLimitBucketCountForTest,
-  isClientRateLimited,
-  isRateLimited,
+  releaseClientRateLimit,
+  releaseRateLimit,
   resetRateLimitBucketsForTest,
 } from "./rate-limit";
 
@@ -41,19 +41,28 @@ describe("checkRateLimit", () => {
     expect(checkRateLimit("login:account:victim", opts, now).ok).toBe(false);
   });
 
-  it("preserves buckets locked at exact limit via isRateLimited under flood", () => {
+  it("releases a reserved slot only for the matching window and deletes empty buckets", () => {
     const now = 1_000_000;
     const opts = { limit: 2, windowMs: 60_000 };
 
-    checkRateLimit("login:account:victim", opts, now);
-    checkRateLimit("login:account:victim", opts, now);
-    expect(isRateLimited("login:account:victim", opts, now).ok).toBe(false);
+    const first = checkRateLimit("k", opts, now);
+    const second = checkRateLimit("k", opts, now);
+    expect(first.ok).toBe(true);
+    expect(second.ok).toBe(true);
+    expect(checkRateLimit("k", opts, now).ok).toBe(false);
 
-    for (let i = 0; i < 10_500; i += 1) {
-      checkRateLimit(`flood:${i}`, { limit: 5, windowMs: 60_000 }, now);
-    }
+    // Mismatched resetAt does not release
+    releaseRateLimit("k", first.resetAt + 1, now);
+    expect(checkRateLimit("k", opts, now).ok).toBe(false);
 
-    expect(isRateLimited("login:account:victim", opts, now).ok).toBe(false);
+    // Matching resetAt frees one slot
+    releaseRateLimit("k", second.resetAt, now);
+    expect(checkRateLimit("k", opts, now).ok).toBe(true);
+
+    // Releasing both deletes the bucket completely
+    releaseRateLimit("k", first.resetAt, now);
+    releaseRateLimit("k", first.resetAt, now);
+    expect(getRateLimitBucketCountForTest()).toBe(0);
   });
 
   it("blocks requests exceeding the limit within the window and supports clearing", () => {
@@ -105,32 +114,35 @@ describe("getClientIp", () => {
   });
 });
 
-describe("checkClientRateLimit / isClientRateLimited", () => {
-  it("applies separate policies for verified IPs vs unidentified clients", () => {
+describe("checkClientRateLimit / releaseClientRateLimit", () => {
+  it("applies separate policies for verified IPs vs unidentified clients and supports slot release", () => {
     const now = 1_000_000;
     const policy = {
       perIp: { limit: 2, windowMs: 60_000 },
       unidentified: { limit: 5, windowMs: 60_000 },
     };
 
-    expect(checkClientRateLimit("reg", "203.0.113.10", policy, now).ok).toBe(
-      true,
-    );
-    expect(checkClientRateLimit("reg", "203.0.113.10", policy, now).ok).toBe(
-      true,
-    );
-    expect(isClientRateLimited("reg", "203.0.113.10", policy, now).ok).toBe(
-      false,
-    );
+    const ip1 = checkClientRateLimit("reg", "203.0.113.10", policy, now);
+    const ip2 = checkClientRateLimit("reg", "203.0.113.10", policy, now);
+    expect(ip1.ok).toBe(true);
+    expect(ip2.ok).toBe(true);
     expect(checkClientRateLimit("reg", "203.0.113.10", policy, now).ok).toBe(
       false,
+    );
+    releaseClientRateLimit("reg", "203.0.113.10", ip2.resetAt, now);
+    expect(checkClientRateLimit("reg", "203.0.113.10", policy, now).ok).toBe(
+      true,
     );
 
     // Unidentified clients use their own separate ceiling
+    let lastResetAt = 0;
     for (let i = 0; i < 5; i += 1) {
-      expect(checkClientRateLimit("reg", null, policy, now).ok).toBe(true);
+      const slot = checkClientRateLimit("reg", null, policy, now);
+      expect(slot.ok).toBe(true);
+      lastResetAt = slot.resetAt;
     }
-    expect(isClientRateLimited("reg", null, policy, now).ok).toBe(false);
     expect(checkClientRateLimit("reg", null, policy, now).ok).toBe(false);
+    releaseClientRateLimit("reg", null, lastResetAt, now);
+    expect(checkClientRateLimit("reg", null, policy, now).ok).toBe(true);
   });
 });
