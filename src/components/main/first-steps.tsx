@@ -4,11 +4,14 @@ import { FirstStepsCard } from "./first-steps-card";
 
 export default async function FirstSteps() {
   const { user } = await validateRequest();
+  if (!user) {
+    return null;
+  }
 
   const createdBook =
     (await db.book.count({
       where: {
-        userId: user?.id,
+        userId: user.id,
       },
     })) > 0;
 
@@ -16,7 +19,7 @@ export default async function FirstSteps() {
     (await db.readEvent.count({
       where: {
         book: {
-          userId: user?.id,
+          userId: user.id,
         },
       },
     })) > 0;
@@ -24,7 +27,7 @@ export default async function FirstSteps() {
   const addedCover =
     (await db.book.count({
       where: {
-        userId: user?.id,
+        userId: user.id,
         coverUrl: {
           not: "",
         },

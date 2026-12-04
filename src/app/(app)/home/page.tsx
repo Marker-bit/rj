@@ -6,10 +6,12 @@ import { LazyMainChart } from "@/components/main/lazy-main-chart";
 import { StreakInfo } from "@/components/main/streak-info";
 import { Skeleton } from "@/components/ui/skeleton";
 import { pageMetadata } from "@/lib/page-metadata";
+import { requireUser } from "@/lib/require-user";
 
 export const metadata = pageMetadata("Главная");
 
-export default function Home() {
+export default async function Home() {
+  await requireUser();
   return (
     <div className="p-2">
       <div className="mb-[15vh]">

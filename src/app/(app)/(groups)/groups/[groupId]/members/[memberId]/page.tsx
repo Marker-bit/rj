@@ -18,7 +18,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { db } from "@/lib/db";
-import { validateRequest } from "@/lib/server-validate-request";
+import { requireUser } from "@/lib/require-user";
 import { publicUserSelect } from "@/lib/user-select";
 import { declOfNum } from "@/lib/utils";
 import ChangedInfo from "../../_components/changed-info";
@@ -29,10 +29,7 @@ export default async function Page(props: {
   params: Promise<{ groupId: string; memberId: string }>;
 }) {
   const params = await props.params;
-  const { user } = await validateRequest();
-  if (!user) {
-    return null;
-  }
+  const user = await requireUser();
 
   const group = await db.group.findUnique({
     where: { id: params.groupId, members: { some: { userId: user.id } } },

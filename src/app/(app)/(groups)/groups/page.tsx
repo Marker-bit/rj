@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { GroupsEmpty } from "@/app/(app)/(groups)/groups/groups-empty";
 import { db } from "@/lib/db";
 import { pageMetadata } from "@/lib/page-metadata";
-import { validateRequest } from "@/lib/server-validate-request";
+import { requireUser } from "@/lib/require-user";
 import { declOfNum } from "@/lib/utils";
 import { AddGroupButton } from "./add-group-button";
 
@@ -14,12 +14,12 @@ export const dynamic = "force-dynamic";
 export const metadata = pageMetadata("Группы");
 
 export default async function Page() {
-  const { user } = await validateRequest();
+  const user = await requireUser();
   const groups = await db.group.findMany({
     where: {
       members: {
         some: {
-          userId: user?.id,
+          userId: user.id,
         },
       },
     },
@@ -77,15 +77,15 @@ export default async function Page() {
                     </div>
                   </>
                 )}
-                {g.members.find((m) => m.userId === user?.id)?.role !==
+                {g.members.find((m) => m.userId === user.id)?.role !==
                   GroupMemberRole.MEMBER && (
                   <>
                     •
                     <div>
-                      {g.members.find((m) => m.userId === user?.id)?.role ===
+                      {g.members.find((m) => m.userId === user.id)?.role ===
                       GroupMemberRole.MODERATOR ? (
                         <Shield className="size-4" />
-                      ) : g.members.find((m) => m.userId === user?.id)?.role ===
+                      ) : g.members.find((m) => m.userId === user.id)?.role ===
                         GroupMemberRole.CREATOR ? (
                         <Crown className="size-4" />
                       ) : null}
