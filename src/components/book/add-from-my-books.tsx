@@ -54,7 +54,7 @@ export function AddFromMyBooks({
     (book) =>
       (book.title.toLowerCase().includes(search.toLowerCase()) ||
         book.author.toLowerCase().includes(search.toLowerCase())) &&
-      book.groupBook?.groupId !== groupId,
+      !book.groupBookId,
   );
 
   return (

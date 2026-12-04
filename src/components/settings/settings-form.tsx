@@ -529,7 +529,7 @@ export function SettingsForm({ user }: { user: LuciaUser }) {
                         const response = await fetch("/api/auth/", {
                           method: "DELETE",
                         });
-                        if (!response.ok)
+                        if (!response.ok && response.status !== 401)
                           throw new Error("Не удалось выйти из аккаунта");
                         router.replace("/");
                       } catch {

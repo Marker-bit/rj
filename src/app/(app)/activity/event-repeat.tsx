@@ -1,17 +1,11 @@
 "use client";
 
-import type { Book, ReadEvent } from "@/generated/prisma/browser";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
-import type { PublicUser } from "@/lib/user-types";
 import { cn, declOfNum } from "@/lib/utils";
-import Event from "./event";
+import Event, { type ActivityEvent } from "./event";
 
-export default function EventRepeat({
-  events,
-}: {
-  events: (ReadEvent & { book: Book & { user: PublicUser } })[];
-}) {
+export default function EventRepeat({ events }: { events: ActivityEvent[] }) {
   const fromPage = events[events.length - 1].pagesRead;
   const toPage = events[0].pagesRead;
   const [open, setOpen] = useState(false);

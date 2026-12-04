@@ -14,32 +14,53 @@ export function CloneButton({ linkId }: { linkId: string }) {
   const router = useRouter();
 
   const cloneBook = async () => {
+    if (loading) return;
     setLoading(true);
-    const res = await fetch(`/api/links/${linkId}/clone`, {
-      method: "POST",
-    });
-    const data = await res.json();
-
-    if (data.error) {
-      toast.error("Что-то пошло не так", {
-        description: data.error,
+    try {
+      const res = await fetch(`/api/links/${linkId}/clone`, {
+        method: "POST",
       });
-    } else {
+
+      if (res.status === 401) {
+        router.push(
+          `/auth/login?returnTo=${encodeURIComponent(`/sharedbook/${linkId}`)}`,
+        );
+        return;
+      }
+
+      const data = (await res.json().catch(() => null)) as {
+        error?: string;
+        bookId?: string;
+      } | null;
+
+      if (!res.ok || data?.error || !data?.bookId) {
+        toast.error("Что-то пошло не так", {
+          description: data?.error ?? "Не удалось скопировать книгу",
+        });
+        return;
+      }
+
       toast.success("Книга скопирована", {
         description: "Теперь вы можете её читать",
         action: {
-          label: "Перейти",
+          label: "Перейти",
           onClick: () => router.push(`/books/${data.bookId}`),
         },
       });
       void revalidate("books");
+    } catch {
+      toast.error("Что-то пошло не так", {
+        description: "Проверьте соединение и попробуйте ещё раз.",
+      });
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
     <Button
       variant="ghost"
+      disabled={loading}
       onClick={cloneBook}
       className="flex items-center gap-2"
     >

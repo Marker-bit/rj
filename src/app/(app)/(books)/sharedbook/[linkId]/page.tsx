@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { db } from "@/lib/db";
 import { isRenderableImageSrc } from "@/lib/image-url";
 import { validateRequest } from "@/lib/server-validate-request";
@@ -90,7 +91,17 @@ export default async function Page(props: {
                 )}
               </div>
             </Link>
-            <CloneButton linkId={params.linkId} />
+            {user ? (
+              <CloneButton linkId={params.linkId} />
+            ) : (
+              <Button variant="outline" asChild>
+                <Link
+                  href={`/auth/login?returnTo=${encodeURIComponent(`/sharedbook/${params.linkId}`)}`}
+                >
+                  Войти, чтобы скопировать
+                </Link>
+              </Button>
+            )}
           </div>
         </div>
       </div>

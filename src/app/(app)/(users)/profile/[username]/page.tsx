@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SharePeople } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
@@ -91,10 +93,20 @@ export default async function Page({ params, searchParams }: Props) {
             {user.firstName} {user.lastName}
           </div>
           <div className="text-sm text-muted-foreground">@{username}</div>
-          <FollowButton
-            following={viewerSubscription !== null}
-            username={user.username}
-          />
+          {currentUser ? (
+            <FollowButton
+              following={viewerSubscription !== null}
+              username={user.username}
+            />
+          ) : (
+            <Button className="w-fit" variant="outline" asChild>
+              <Link
+                href={`/auth/login?returnTo=${encodeURIComponent(`/profile/${user.username}`)}`}
+              >
+                Войти, чтобы подписаться
+              </Link>
+            </Button>
+          )}
         </div>
       </Card>
       <ProfileSections

@@ -39,6 +39,17 @@ export const settingsSchema = z.object({
   hideActivity: z.boolean(),
 });
 
+export const settingsPatchSchema = z.object({
+  username: z.string().regex(USERNAME_REGEX, USERNAME_MESSAGE),
+  firstName: z.string().trim().min(1, "Требуется имя").max(50),
+  lastName: z.string().trim().max(50, "Максимум 50 символов").optional(),
+  avatarUrl: optionalImageUrlSchema,
+  shareSubscriptions: z.enum(["ALL", "SUBS", "NONE"]).optional(),
+  shareFollowers: z.enum(["ALL", "SUBS", "NONE"]).optional(),
+  shareStats: z.enum(["ALL", "SUBS", "NONE"]).optional(),
+  hideActivity: z.boolean().optional(),
+});
+
 const positivePageNumber = z.int32().positive();
 
 export const submittedPageNumber = z

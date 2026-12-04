@@ -25,18 +25,38 @@ export function FriendView({
     queryKey: ["user", friend.username],
     queryFn: async () => {
       const res = await fetch(`/api/profile/${friend.username}`);
+      if (!res.ok) {
+        return null;
+      }
       return await res.json();
     },
   });
-  const [currentUserId, setCurrentUserId] = useState(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null | undefined>(
+    undefined,
+  );
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    fetch("/api/profile").then((res) => {
-      res.json().then((data) => {
-        setCurrentUserId(data.id);
+    let cancelled = false;
+    fetch("/api/profile")
+      .then(async (res) => {
+        if (!res.ok) {
+          if (!cancelled) setCurrentUserId(null);
+          return;
+        }
+        const data = (await res.json().catch(() => null)) as {
+          id?: string;
+        } | null;
+        if (!cancelled) {
+          setCurrentUserId(data?.id ?? null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setCurrentUserId(null);
       });
-    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
   const followingRes = userQuery.data?.following ?? following;
 
@@ -105,7 +125,8 @@ export function FriendView({
           </div>
         </div>
       </Link>
-      {currentUserId !== friend.id &&
+      {currentUserId !== null &&
+        currentUserId !== friend.id &&
         (followingRes === undefined && userQuery.isPending ? (
           <Skeleton className="h-8 w-28 shrink-0 rounded-full" />
         ) : (

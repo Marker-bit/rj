@@ -1,4 +1,4 @@
-import type { Book, ReadEvent } from "@/generated/prisma/client";
+import type { ReadEvent } from "@/generated/prisma/client";
 import { Users } from "lucide-react";
 import Link from "next/link";
 import type { ReactElement } from "react";
@@ -48,7 +48,12 @@ export default async function Page(props: {
           where,
           include: {
             book: {
-              include: {
+              select: {
+                id: true,
+                title: true,
+                author: true,
+                pages: true,
+                coverUrl: true,
                 user: { select: publicUserSelect },
               },
             },
@@ -59,8 +64,18 @@ export default async function Page(props: {
           skip: (page - 1) * pageSize,
           take: pageSize,
         });
+  type ActivityEvent = ReadEvent & {
+    book: {
+      id: string;
+      title: string;
+      author: string;
+      pages: number;
+      coverUrl: string | null;
+      user: PublicUser;
+    };
+  };
   const components: ReactElement<any>[] = [];
-  let tempArray: (ReadEvent & { book: Book & { user: PublicUser } })[] = [];
+  let tempArray: ActivityEvent[] = [];
 
   activity.forEach((event, index) => {
     tempArray.push(event);

@@ -5,11 +5,11 @@ import { db } from "@/lib/db";
 import { validateRequest } from "@/lib/server-validate-request";
 import { authed, fail } from "@/lib/api-route";
 import { ownUserSelect } from "@/lib/user-select";
-import { settingsSchema } from "@/lib/validation/schemas";
+import { settingsPatchSchema } from "@/lib/validation/schemas";
 
 export const PATCH = authed(async ({ req, user }) => {
   const raw = await req.json().catch(() => null);
-  const parsed = settingsSchema.safeParse(raw);
+  const parsed = settingsPatchSchema.safeParse(raw);
   if (!parsed.success) {
     return fail(
       parsed.error.issues[0]?.message ?? "Некорректные данные профиля",
@@ -37,14 +37,22 @@ export const PATCH = authed(async ({ req, user }) => {
       },
       data: {
         firstName: data.firstName,
-        lastName: data.lastName ?? "",
+        ...(data.lastName !== undefined ? { lastName: data.lastName } : {}),
         username: data.username,
-        shareFollowers: data.shareFollowers,
-        shareSubscriptions: data.shareSubscriptions,
-        shareStats: data.shareStats,
-        avatarUrl: data.avatarUrl ?? "",
+        ...(data.shareFollowers !== undefined
+          ? { shareFollowers: data.shareFollowers }
+          : {}),
+        ...(data.shareSubscriptions !== undefined
+          ? { shareSubscriptions: data.shareSubscriptions }
+          : {}),
+        ...(data.shareStats !== undefined
+          ? { shareStats: data.shareStats }
+          : {}),
+        ...(data.avatarUrl !== undefined ? { avatarUrl: data.avatarUrl } : {}),
         active: true,
-        hideActivity: data.hideActivity,
+        ...(data.hideActivity !== undefined
+          ? { hideActivity: data.hideActivity }
+          : {}),
       },
       select: ownUserSelect,
     });
@@ -65,7 +73,14 @@ export const PATCH = authed(async ({ req, user }) => {
 
 export async function DELETE(_request: NextRequest) {
   const { session } = await validateRequest();
+  const sessionCookie = lucia.createBlankSessionCookie();
+
   if (!session) {
+    (await cookies()).set(
+      sessionCookie.name,
+      sessionCookie.value,
+      sessionCookie.attributes,
+    );
     return NextResponse.json(
       {
         error: "Unauthorized",
@@ -76,7 +91,6 @@ export async function DELETE(_request: NextRequest) {
 
   await lucia.invalidateSession(session.id);
 
-  const sessionCookie = lucia.createBlankSessionCookie();
   (await cookies()).set(
     sessionCookie.name,
     sessionCookie.value,

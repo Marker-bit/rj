@@ -2,6 +2,7 @@ import { GroupMemberRole } from "@/generated/prisma/enums";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { authed, fail } from "@/lib/api-route";
+import { lockGroup } from "@/lib/group-locks";
 
 export const PATCH = authed<{ groupId: string; memberId: string }>(
   async ({ req, user, params }) => {
@@ -119,6 +120,40 @@ export const DELETE = authed<{ groupId: string; memberId: string }>(
     }
 
     const memberRemoved = await db.$transaction(async (tx) => {
+      const locked = await lockGroup(tx, params.groupId);
+      if (!locked) {
+        return false;
+      }
+
+      const creator = await tx.groupMember.findFirst({
+        where: {
+          groupId: params.groupId,
+          role: GroupMemberRole.CREATOR,
+        },
+        select: { id: true },
+      });
+
+      if (creator && creator.id !== params.memberId) {
+        await tx.groupBook.updateMany({
+          where: {
+            groupId: params.groupId,
+            addedById: params.memberId,
+          },
+          data: {
+            addedById: creator.id,
+          },
+        });
+        await tx.groupInviteLink.updateMany({
+          where: {
+            groupId: params.groupId,
+            createdById: params.memberId,
+          },
+          data: {
+            createdById: creator.id,
+          },
+        });
+      }
+
       const { count } = await tx.groupMember.deleteMany({
         where: {
           id: params.memberId,
