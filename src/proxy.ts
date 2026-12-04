@@ -36,30 +36,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // Page route auth: redirect unauthenticated users to /auth
-  const notProtectedRoutes = [
-    "/",
-    "/auth",
-    "/auth/login",
-    "/auth/register",
-    "/auth/reset-password",
-    "/favicon.png",
-    "/privacy-policy",
-    "/terms-of-service",
-    "/manifest.json",
-    "/icon.png",
-    "/no-avatar.png",
-    "/yandex_82f007f1c17a7d7a.html",
-    "/sitemap.xml",
-    "/robots.txt",
-    "/rjrj.png",
-    "/manifest.webmanifest",
-    "/manifest.json",
-  ];
-  if (
-    !(await cookies()).get("auth_session") &&
-    !notProtectedRoutes.includes(pathname) &&
-    !isSafeLocalImagePath(pathname)
-  ) {
+  if (!(await cookies()).get("auth_session") && !isPublicRoute(pathname)) {
     const loginUrl = new URL("/auth/login", request.url);
     loginUrl.searchParams.set(
       "returnTo",
@@ -68,6 +45,37 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
   return NextResponse.next();
+}
+
+const NOT_PROTECTED_ROUTES = new Set([
+  "/",
+  "/auth",
+  "/auth/login",
+  "/auth/register",
+  "/auth/reset-password",
+  "/favicon.png",
+  "/privacy-policy",
+  "/terms-of-service",
+  "/manifest.json",
+  "/manifest.webmanifest",
+  "/icon.png",
+  "/no-avatar.png",
+  "/yandex_82f007f1c17a7d7a.html",
+  "/sitemap.xml",
+  "/robots.txt",
+  "/rjrj.png",
+]);
+
+const PUBLIC_PROFILE_RE = /^\/profile\/(?!settings(?:\/|$))[^/]+(?:\/og)?$/;
+const PUBLIC_SHARED_BOOK_RE = /^\/sharedbook\/[^/]+$/;
+
+export function isPublicRoute(pathname: string): boolean {
+  return (
+    NOT_PROTECTED_ROUTES.has(pathname) ||
+    isSafeLocalImagePath(pathname) ||
+    PUBLIC_PROFILE_RE.test(pathname) ||
+    PUBLIC_SHARED_BOOK_RE.test(pathname)
+  );
 }
 
 export const config = {
