@@ -1,12 +1,18 @@
 import { GroupMemberRole } from "@/generated/prisma/enums";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { authed, fail } from "@/lib/api-route";
+import { optionalImageUrlSchema } from "@/lib/image-url";
 import { groupBookSchema } from "@/lib/validation/schemas";
+
+const groupBookPatchSchema = groupBookSchema.extend({
+  coverUrl: z.union([optionalImageUrlSchema, z.null()]),
+});
 
 export const PATCH = authed<{ groupId: string; bookId: string }>(
   async ({ req, user, params }) => {
-    const parsed = groupBookSchema.safeParse(
+    const parsed = groupBookPatchSchema.safeParse(
       await req.json().catch(() => null),
     );
     if (!parsed.success) {
@@ -33,8 +39,8 @@ export const PATCH = authed<{ groupId: string; bookId: string }>(
         title,
         author,
         pages,
-        description: description ?? "",
-        coverUrl: coverUrl || null,
+        ...(description !== undefined ? { description } : {}),
+        ...(coverUrl !== undefined ? { coverUrl: coverUrl || null } : {}),
       },
     });
 

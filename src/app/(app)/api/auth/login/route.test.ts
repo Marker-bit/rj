@@ -157,18 +157,95 @@ describe("POST /api/auth/login rate limiting", () => {
     expect(mocks.verify).toHaveBeenCalledTimes(5);
   });
 
-  it("fails closed without hitting the database or Argon2 when the rate-limit table is saturated", async () => {
+  it("preserves concurrent failing login reservations when another login for the same account succeeds", async () => {
+    process.env.TRUST_PROXY = "true";
+    mocks.userFindFirst.mockResolvedValue({
+      id: "u1",
+      hashedPassword: "hash",
+    });
+
+    let resolveFailingVerify!: (valid: boolean) => void;
+    const failingPending = new Promise<boolean>((resolve) => {
+      resolveFailingVerify = resolve;
+    });
+
+    mocks.verify
+      .mockReturnValueOnce(failingPending)
+      .mockResolvedValueOnce(true);
+
+    // Start failing attempt (stays pending), then complete a valid login concurrently
+    const failingPromise = POST(
+      makeLoginRequest(
+        { username: "alice", password: "wrong" },
+        { "x-real-ip": "198.51.100.77" },
+      ),
+    );
+    const successRes = await POST(
+      makeLoginRequest(
+        { username: "alice", password: "correct" },
+        { "x-real-ip": "198.51.100.77" },
+      ),
+    );
+    expect(successRes.status).toBe(200);
+
+    // Now the earlier concurrent attempt fails; its failure must still be counted
+    resolveFailingVerify(false);
+    const failedRes = await failingPromise;
+    expect(failedRes.status).toBe(400);
+
+    // 4 more failures reach the per-IP+account limit (5), so the 5th additional attempt gets 429
+    mocks.verify.mockResolvedValue(false);
+    const fourMore = await runSequential(4, () =>
+      POST(
+        makeLoginRequest(
+          { username: "alice", password: "wrong" },
+          { "x-real-ip": "198.51.100.77" },
+        ),
+      ),
+    );
+    expect(fourMore.every((res) => res.status === 400)).toBe(true);
+
+    const sixthTotal = await POST(
+      makeLoginRequest(
+        { username: "alice", password: "wrong" },
+        { "x-real-ip": "198.51.100.77" },
+      ),
+    );
+    expect(sixthTotal.status).toBe(429);
+  });
+
+  it("fails closed atomically without hitting the database or Argon2 when the rate-limit table cannot fit all login buckets", async () => {
+    process.env.TRUST_PROXY = "true";
     const now = Date.now();
-    for (let i = 0; i < 10_000; i += 1) {
+    // Leave only 1 free slot while login needs 3 new buckets (client, ip-account, account)
+    for (let i = 0; i < 9_999; i += 1) {
       checkRateLimit(`saturated:${i}`, { limit: 1, windowMs: 60_000 }, now);
     }
 
     const res = await POST(
-      makeLoginRequest({ username: "fresh_user", password: "password123" }),
+      makeLoginRequest(
+        { username: "fresh_user", password: "password123" },
+        { "x-real-ip": "198.51.100.88" },
+      ),
     );
     expect(res.status).toBe(429);
     expect(mocks.userFindFirst).not.toHaveBeenCalled();
     expect(mocks.verify).not.toHaveBeenCalled();
+  });
+
+  it("allows existing users with passwords longer than 256 characters to log in", async () => {
+    mocks.userFindFirst.mockResolvedValue({
+      id: "u-legacy",
+      hashedPassword: "hash",
+    });
+    mocks.verify.mockResolvedValue(true);
+
+    const longPassword = "p".repeat(300);
+    const res = await POST(
+      makeLoginRequest({ username: "legacy_user", password: longPassword }),
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.verify).toHaveBeenCalledWith("hash", longPassword);
   });
 
   it("applies tight per-IP failure limits behind a trusted proxy without charging victim accounts or blocking successful logins", async () => {

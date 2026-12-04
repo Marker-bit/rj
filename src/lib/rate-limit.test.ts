@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  acquireRateLimitBatch,
   checkClientRateLimit,
   checkRateLimit,
   clearRateLimit,
   getClientIp,
   getRateLimitBucketCountForTest,
-  releaseClientRateLimit,
-  releaseRateLimit,
   resetRateLimitBucketsForTest,
 } from "./rate-limit";
 
@@ -41,30 +40,6 @@ describe("checkRateLimit", () => {
     expect(checkRateLimit("login:account:victim", opts, now).ok).toBe(false);
   });
 
-  it("releases a reserved slot only for the matching window and deletes empty buckets", () => {
-    const now = 1_000_000;
-    const opts = { limit: 2, windowMs: 60_000 };
-
-    const first = checkRateLimit("k", opts, now);
-    const second = checkRateLimit("k", opts, now);
-    expect(first.ok).toBe(true);
-    expect(second.ok).toBe(true);
-    expect(checkRateLimit("k", opts, now).ok).toBe(false);
-
-    // Mismatched resetAt does not release
-    releaseRateLimit("k", first.resetAt + 1, now);
-    expect(checkRateLimit("k", opts, now).ok).toBe(false);
-
-    // Matching resetAt frees one slot
-    releaseRateLimit("k", second.resetAt, now);
-    expect(checkRateLimit("k", opts, now).ok).toBe(true);
-
-    // Releasing both deletes the bucket completely
-    releaseRateLimit("k", first.resetAt, now);
-    releaseRateLimit("k", first.resetAt, now);
-    expect(getRateLimitBucketCountForTest()).toBe(0);
-  });
-
   it("blocks requests exceeding the limit within the window and supports clearing", () => {
     const now = 1_000_000;
     expect(checkRateLimit("k", { limit: 2, windowMs: 10_000 }, now).ok).toBe(
@@ -80,6 +55,95 @@ describe("checkRateLimit", () => {
     expect(checkRateLimit("k", { limit: 2, windowMs: 10_000 }, now).ok).toBe(
       true,
     );
+  });
+});
+
+describe("acquireRateLimitBatch", () => {
+  it("protects active pending reservations from overflow eviction and acquires batches atomically", () => {
+    const now = 1_000_000;
+    // Fill 9,999 of 10,000 slots with blocked buckets
+    for (let i = 0; i < 9_999; i += 1) {
+      checkRateLimit(`blocked:${i}`, { limit: 1, windowMs: 60_000 }, now);
+    }
+
+    // Batch requiring 3 new keys must fail atomically without inserting any partial keys
+    const failedBatch = acquireRateLimitBatch(
+      [
+        { key: "login:ip:1.2.3.4", limit: 20, windowMs: 60_000 },
+        { key: "login:ip-account:1.2.3.4:alice", limit: 5, windowMs: 60_000 },
+        { key: "login:account:alice", limit: 15, windowMs: 60_000 },
+      ],
+      now,
+    );
+    expect(failedBatch.ok).toBe(false);
+    expect(getRateLimitBucketCountForTest()).toBe(9_999);
+
+    // Clear 2 slots (9,999 -> 9,997) so the 3-key batch fills the table to 10,000
+    clearRateLimit("blocked:0");
+    clearRateLimit("blocked:1");
+
+    const active = acquireRateLimitBatch(
+      [
+        { key: "login:ip:1.2.3.4", limit: 2, windowMs: 60_000 },
+        { key: "login:ip-account:1.2.3.4:alice", limit: 1, windowMs: 60_000 },
+        { key: "login:account:alice", limit: 2, windowMs: 60_000 },
+      ],
+      now,
+    );
+    expect(active.ok).toBe(true);
+    if (!active.ok) return;
+    expect(getRateLimitBucketCountForTest()).toBe(10_000);
+
+    // A flood cannot evict the pending reservations (even where count < limit)
+    expect(
+      checkRateLimit("flood:extra", { limit: 5, windowMs: 60_000 }, now).ok,
+    ).toBe(false);
+    // The pending ip-account slot (limit 1) still blocks concurrent attempts
+    expect(
+      checkRateLimit(
+        "login:ip-account:1.2.3.4:alice",
+        { limit: 1, windowMs: 60_000 },
+        now,
+      ).ok,
+    ).toBe(false);
+
+    active.release(undefined, now);
+    expect(getRateLimitBucketCountForTest()).toBe(9_997);
+  });
+
+  it("clears completed failures on release without erasing another concurrent request's pending reservation", () => {
+    const now = 1_000_000;
+    const spec = { key: "login:account:alice", limit: 2, windowMs: 60_000 };
+
+    // Prior completed failure (count = 1)
+    expect(checkRateLimit(spec.key, spec, now).ok).toBe(true);
+
+    // Concurrent failing request reserves the remaining slot (count = 1, pending = 1)
+    const failing = acquireRateLimitBatch([spec], now);
+    expect(failing.ok).toBe(true);
+    if (!failing.ok) return;
+
+    // Reset with a higher-limit spec so both can run concurrently
+    resetRateLimitBucketsForTest();
+    const spec3 = { key: "login:account:alice", limit: 3, windowMs: 60_000 };
+    expect(checkRateLimit(spec3.key, spec3, now).ok).toBe(true); // count=1
+
+    const reqFail = acquireRateLimitBatch([spec3], now); // count=1, pending=1
+    const reqSuccess = acquireRateLimitBatch([spec3], now); // count=1, pending=2
+    expect(reqFail.ok).toBe(true);
+    expect(reqSuccess.ok).toBe(true);
+    if (!reqFail.ok || !reqSuccess.ok) return;
+
+    // Succeeding request clears completed count (count=0) while keeping reqFail's pending=1
+    reqSuccess.release([spec3.key], now);
+
+    // Failing request finishes and commits its failure (pending=0, count=1)
+    reqFail.commitFailure(now);
+
+    // Only 2 more failures should fit before limit 3 blocks
+    expect(checkRateLimit(spec3.key, spec3, now).ok).toBe(true); // count=2
+    expect(checkRateLimit(spec3.key, spec3, now).ok).toBe(true); // count=3
+    expect(checkRateLimit(spec3.key, spec3, now).ok).toBe(false);
   });
 });
 
@@ -114,35 +178,27 @@ describe("getClientIp", () => {
   });
 });
 
-describe("checkClientRateLimit / releaseClientRateLimit", () => {
-  it("applies separate policies for verified IPs vs unidentified clients and supports slot release", () => {
+describe("checkClientRateLimit", () => {
+  it("applies separate policies for verified IPs vs unidentified clients", () => {
     const now = 1_000_000;
     const policy = {
       perIp: { limit: 2, windowMs: 60_000 },
       unidentified: { limit: 5, windowMs: 60_000 },
     };
 
-    const ip1 = checkClientRateLimit("reg", "203.0.113.10", policy, now);
-    const ip2 = checkClientRateLimit("reg", "203.0.113.10", policy, now);
-    expect(ip1.ok).toBe(true);
-    expect(ip2.ok).toBe(true);
-    expect(checkClientRateLimit("reg", "203.0.113.10", policy, now).ok).toBe(
-      false,
-    );
-    releaseClientRateLimit("reg", "203.0.113.10", ip2.resetAt, now);
     expect(checkClientRateLimit("reg", "203.0.113.10", policy, now).ok).toBe(
       true,
     );
+    expect(checkClientRateLimit("reg", "203.0.113.10", policy, now).ok).toBe(
+      true,
+    );
+    expect(checkClientRateLimit("reg", "203.0.113.10", policy, now).ok).toBe(
+      false,
+    );
 
-    // Unidentified clients use their own separate ceiling
-    let lastResetAt = 0;
     for (let i = 0; i < 5; i += 1) {
-      const slot = checkClientRateLimit("reg", null, policy, now);
-      expect(slot.ok).toBe(true);
-      lastResetAt = slot.resetAt;
+      expect(checkClientRateLimit("reg", null, policy, now).ok).toBe(true);
     }
     expect(checkClientRateLimit("reg", null, policy, now).ok).toBe(false);
-    releaseClientRateLimit("reg", null, lastResetAt, now);
-    expect(checkClientRateLimit("reg", null, policy, now).ok).toBe(true);
   });
 });

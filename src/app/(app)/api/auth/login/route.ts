@@ -4,12 +4,10 @@ import { type NextRequest, NextResponse } from "next/server";
 import { lucia } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
-  checkClientRateLimit,
-  checkRateLimit,
-  clearRateLimit,
+  acquireRateLimitBatch,
   getClientIp,
-  releaseClientRateLimit,
-  releaseRateLimit,
+  getClientRateLimitSpec,
+  type RateLimitSpec,
 } from "@/lib/rate-limit";
 import { validateRequest } from "@/lib/server-validate-request";
 import { fail } from "@/lib/api-route";
@@ -44,71 +42,64 @@ export async function POST(request: NextRequest) {
     ip !== null ? `login:ip-account:${ip}:${accountKey}` : null;
   const accountBucketKey = `login:account:${accountKey}`;
 
-  // Reserve capacity synchronously before any async DB/Argon2 work so
-  // concurrent bursts cannot bypass failure limits or fail open under table
-  // saturation. Slots are released on valid credentials.
-  const clientSlot = checkClientRateLimit("login", ip, LOGIN_CLIENT_POLICY);
-  if (!clientSlot.ok) {
+  // Atomically reserve capacity across all applicable buckets before any async
+  // DB/Argon2 work. Active reservations are protected from eviction and tracked
+  // separately from committed failures so concurrent requests cannot erase each
+  // other's outcomes.
+  const specs: RateLimitSpec[] = [
+    getClientRateLimitSpec("login", ip, LOGIN_CLIENT_POLICY),
+  ];
+  if (ipAccountKey !== null) {
+    specs.push({ key: ipAccountKey, ...LOGIN_IP_ACCOUNT_LIMIT });
+  }
+  if (hasUsername) {
+    specs.push({ key: accountBucketKey, ...LOGIN_ACCOUNT_LIMIT });
+  }
+
+  const reservation = acquireRateLimitBatch(specs);
+  if (!reservation.ok) {
     return fail("Слишком много попыток", 429);
   }
 
-  const ipAccountSlot =
-    ipAccountKey !== null
-      ? checkRateLimit(ipAccountKey, LOGIN_IP_ACCOUNT_LIMIT)
-      : null;
-  if (ipAccountSlot && !ipAccountSlot.ok) {
-    releaseClientRateLimit("login", ip, clientSlot.resetAt);
-    return fail("Слишком много попыток", 429);
-  }
-
-  const accountSlot = hasUsername
-    ? checkRateLimit(accountBucketKey, LOGIN_ACCOUNT_LIMIT)
-    : null;
-  if (accountSlot && !accountSlot.ok) {
-    releaseClientRateLimit("login", ip, clientSlot.resetAt);
-    if (ipAccountKey !== null && ipAccountSlot) {
-      releaseRateLimit(ipAccountKey, ipAccountSlot.resetAt);
-    }
-    return fail("Слишком много попыток", 429);
-  }
-
-  if (
-    typeof username !== "string" ||
-    typeof password !== "string" ||
-    password.length > 256
-  ) {
-    return fail("Неправильный логин или пароль", 400);
-  }
-
-  const user = await db.user.findFirst({
-    where: {
-      username: username,
-    },
-  });
-  if (user) {
-    const validPassword = await verify(user.hashedPassword, password);
-
-    if (validPassword) {
-      releaseClientRateLimit("login", ip, clientSlot.resetAt);
-      if (ipAccountKey !== null) {
-        clearRateLimit(ipAccountKey);
-      }
-      clearRateLimit(accountBucketKey);
-      const session = await lucia.createSession(user.id, {});
-      const sessionCookie = lucia.createSessionCookie(session.id);
-      (await cookies()).set(
-        sessionCookie.name,
-        sessionCookie.value,
-        sessionCookie.attributes,
-      );
-
-      return NextResponse.json({ id: user.id }, { status: 200 });
-    } else {
+  try {
+    if (typeof username !== "string" || typeof password !== "string") {
+      reservation.commitFailure();
       return fail("Неправильный логин или пароль", 400);
     }
-  }
 
-  return fail("Неправильный логин или пароль", 400);
+    const user = await db.user.findFirst({
+      where: {
+        username: username,
+      },
+    });
+    if (user) {
+      const validPassword = await verify(user.hashedPassword, password);
+
+      if (validPassword) {
+        const keysToReset = [
+          ...(ipAccountKey !== null ? [ipAccountKey] : []),
+          ...(hasUsername ? [accountBucketKey] : []),
+        ];
+        reservation.release(keysToReset);
+        const session = await lucia.createSession(user.id, {});
+        const sessionCookie = lucia.createSessionCookie(session.id);
+        (await cookies()).set(
+          sessionCookie.name,
+          sessionCookie.value,
+          sessionCookie.attributes,
+        );
+
+        return NextResponse.json({ id: user.id }, { status: 200 });
+      }
+    }
+
+    reservation.commitFailure();
+    return fail("Неправильный логин или пароль", 400);
+  } finally {
+    // Release any still-unsettled reservation if an unexpected exception occurs
+    // so pending slots never leak permanently.
+    reservation.release();
+  }
 }
 
 export async function DELETE(_request: NextRequest) {

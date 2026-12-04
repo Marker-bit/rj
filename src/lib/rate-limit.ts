@@ -2,7 +2,14 @@
 // container: if the app ever scales horizontally, replace the Map with a
 // shared store (Redis/Upstash) while keeping this API.
 
-type Entry = { count: number; limit: number; resetAt: number };
+type Entry = {
+  /** Committed attempts in this window. */
+  count: number;
+  /** Active in-flight reservations that must not be evicted or cleared. */
+  pending: number;
+  limit: number;
+  resetAt: number;
+};
 
 const buckets = new Map<string, Entry>();
 const MAX_BUCKETS = 10_000;
@@ -18,16 +25,45 @@ function pruneExpired(now: number) {
   lastPrunedAt = now;
 }
 
-function evictNonBlockedOverflow(): boolean {
+/**
+ * Evicts only idle, non-blocked buckets (`pending === 0 && count < limit`)
+ * until `buckets.size <= maxSize`. Active lockouts and in-flight reservations
+ * are never evicted.
+ */
+function evictNonBlockedOverflow(
+  maxSize: number,
+  protectedKeys?: ReadonlySet<string>,
+): boolean {
   for (const [key, entry] of buckets) {
-    if (buckets.size < MAX_BUCKETS) {
+    if (buckets.size <= maxSize) {
       return true;
     }
-    if (entry.count < entry.limit) {
+    if (
+      !protectedKeys?.has(key) &&
+      entry.pending === 0 &&
+      entry.count < entry.limit
+    ) {
       buckets.delete(key);
     }
   }
-  return buckets.size < MAX_BUCKETS;
+  return buckets.size <= maxSize;
+}
+
+function ensureCapacity(
+  newEntriesNeeded: number,
+  now: number,
+  protectedKeys?: ReadonlySet<string>,
+): boolean {
+  if (newEntriesNeeded <= 0 || buckets.size + newEntriesNeeded <= MAX_BUCKETS) {
+    return true;
+  }
+  if (now - lastPrunedAt >= PRUNE_INTERVAL_MS) {
+    pruneExpired(now);
+  }
+  if (buckets.size + newEntriesNeeded <= MAX_BUCKETS) {
+    return true;
+  }
+  return evictNonBlockedOverflow(MAX_BUCKETS - newEntriesNeeded, protectedKeys);
 }
 
 function hasTrustedProxy(): boolean {
@@ -84,27 +120,148 @@ export type ClientRateLimitPolicy = {
   unidentified: RateLimitWindow;
 };
 
+export type RateLimitSpec = {
+  key: string;
+  limit: number;
+  windowMs: number;
+};
+
+export type RateLimitReservation =
+  | {
+      ok: false;
+      retryAfterMs: number;
+    }
+  | {
+      ok: true;
+      /** Converts this request's pending reservations into committed failures. */
+      commitFailure: (now?: number) => void;
+      /**
+       * Releases this request's pending reservations without recording a
+       * failure, and optionally clears prior committed counts (`count = 0`) on
+       * the specified keys while preserving other concurrent requests' pending
+       * reservations.
+       */
+      release: (clearCompletedKeys?: string[], now?: number) => void;
+    };
+
+export function getClientRateLimitSpec(
+  namespace: string,
+  ip: string | null,
+  policy: ClientRateLimitPolicy,
+): RateLimitSpec {
+  if (ip !== null) {
+    return { key: `${namespace}:ip:${ip}`, ...policy.perIp };
+  }
+  return { key: `${namespace}:unidentified`, ...policy.unidentified };
+}
+
 export function checkClientRateLimit(
   namespace: string,
   ip: string | null,
   policy: ClientRateLimitPolicy,
   now: number = Date.now(),
 ): { ok: boolean; retryAfterMs: number; resetAt: number } {
-  if (ip !== null) {
-    return checkRateLimit(`${namespace}:ip:${ip}`, policy.perIp, now);
-  }
-  return checkRateLimit(`${namespace}:unidentified`, policy.unidentified, now);
+  const spec = getClientRateLimitSpec(namespace, ip, policy);
+  return checkRateLimit(spec.key, spec, now);
 }
 
-export function releaseClientRateLimit(
-  namespace: string,
-  ip: string | null,
-  resetAt: number,
+/**
+ * Atomically reserves capacity across all `specs` before async work runs.
+ * Either every bucket reserves a `pending` slot (protected from overflow
+ * eviction), or no bucket is mutated and `{ ok: false }` is returned.
+ */
+export function acquireRateLimitBatch(
+  specs: RateLimitSpec[],
   now: number = Date.now(),
-) {
-  const key =
-    ip !== null ? `${namespace}:ip:${ip}` : `${namespace}:unidentified`;
-  releaseRateLimit(key, resetAt, now);
+): RateLimitReservation {
+  let newEntriesNeeded = 0;
+  let maxWindowMs = 0;
+  const seenKeys = new Set<string>();
+  const uniqueSpecs: RateLimitSpec[] = [];
+
+  for (const spec of specs) {
+    if (seenKeys.has(spec.key)) {
+      continue;
+    }
+    seenKeys.add(spec.key);
+    uniqueSpecs.push(spec);
+    maxWindowMs = Math.max(maxWindowMs, spec.windowMs);
+
+    const entry = buckets.get(spec.key);
+    if (!entry) {
+      newEntriesNeeded += 1;
+    } else if (entry.resetAt > now) {
+      if (entry.count + entry.pending >= spec.limit) {
+        return { ok: false, retryAfterMs: entry.resetAt - now };
+      }
+    }
+  }
+
+  if (!ensureCapacity(newEntriesNeeded, now, seenKeys)) {
+    return { ok: false, retryAfterMs: maxWindowMs };
+  }
+
+  const reserved: Array<{ key: string; resetAt: number }> = [];
+  for (const spec of uniqueSpecs) {
+    const existing = buckets.get(spec.key);
+    if (!existing || existing.resetAt <= now) {
+      const resetAt = now + spec.windowMs;
+      buckets.set(spec.key, {
+        count: 0,
+        pending: 1,
+        limit: spec.limit,
+        resetAt,
+      });
+      reserved.push({ key: spec.key, resetAt });
+    } else {
+      existing.limit = spec.limit;
+      existing.pending += 1;
+      reserved.push({ key: spec.key, resetAt: existing.resetAt });
+    }
+  }
+
+  let settled = false;
+
+  const commitFailure = (settleNow: number = Date.now()) => {
+    if (settled) {
+      return;
+    }
+    settled = true;
+    for (const { key, resetAt } of reserved) {
+      const entry = buckets.get(key);
+      if (!entry || entry.resetAt !== resetAt || entry.resetAt <= settleNow) {
+        continue;
+      }
+      entry.pending = Math.max(0, entry.pending - 1);
+      entry.count += 1;
+    }
+  };
+
+  const release = (
+    clearCompletedKeys?: string[],
+    settleNow: number = Date.now(),
+  ) => {
+    if (settled) {
+      return;
+    }
+    settled = true;
+    const clearSet = clearCompletedKeys ? new Set(clearCompletedKeys) : null;
+    for (const { key, resetAt } of reserved) {
+      const entry = buckets.get(key);
+      if (!entry || entry.resetAt !== resetAt || entry.resetAt <= settleNow) {
+        continue;
+      }
+      entry.pending = Math.max(0, entry.pending - 1);
+      if (clearSet?.has(key)) {
+        entry.count = 0;
+      }
+      if (entry.count === 0 && entry.pending === 0) {
+        buckets.delete(key);
+      }
+    }
+  };
+
+  return { ok: true, commitFailure, release };
 }
 
 export function checkRateLimit(
@@ -117,22 +274,17 @@ export function checkRateLimit(
     if (entry) {
       buckets.delete(key);
     }
-    if (buckets.size >= MAX_BUCKETS) {
-      if (now - lastPrunedAt >= PRUNE_INTERVAL_MS) {
-        pruneExpired(now);
-      }
-      if (buckets.size >= MAX_BUCKETS && !evictNonBlockedOverflow()) {
-        // Every slot holds an active blocked bucket; fail closed so flooding
-        // cannot evict active lockouts.
-        return { ok: false, retryAfterMs: windowMs, resetAt: now + windowMs };
-      }
+    if (!ensureCapacity(1, now)) {
+      // Every slot holds an active lockout or in-flight reservation; fail
+      // closed so flooding cannot evict active lockouts.
+      return { ok: false, retryAfterMs: windowMs, resetAt: now + windowMs };
     }
     const resetAt = now + windowMs;
-    buckets.set(key, { count: 1, limit, resetAt });
+    buckets.set(key, { count: 1, pending: 0, limit, resetAt });
     return { ok: true, retryAfterMs: 0, resetAt };
   }
   entry.limit = limit;
-  if (entry.count >= limit) {
+  if (entry.count + entry.pending >= limit) {
     return {
       ok: false,
       retryAfterMs: entry.resetAt - now,
@@ -143,23 +295,16 @@ export function checkRateLimit(
   return { ok: true, retryAfterMs: 0, resetAt: entry.resetAt };
 }
 
-export function releaseRateLimit(
-  key: string,
-  resetAt: number,
-  now: number = Date.now(),
-) {
+export function clearRateLimit(key: string) {
   const entry = buckets.get(key);
-  if (!entry || entry.resetAt !== resetAt || entry.resetAt <= now) {
+  if (!entry) {
     return;
   }
-  entry.count -= 1;
-  if (entry.count <= 0) {
+  if (entry.pending > 0) {
+    entry.count = 0;
+  } else {
     buckets.delete(key);
   }
-}
-
-export function clearRateLimit(key: string) {
-  buckets.delete(key);
 }
 
 export function resetRateLimitBucketsForTest() {
