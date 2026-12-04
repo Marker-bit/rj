@@ -68,8 +68,8 @@ export default function UserMenu({
             <Avatar>
               <AvatarImage src={user.avatarUrl} alt="Ваш аватар" />
               <AvatarFallback>
-                {user.firstName[0]}
-                {user.lastName[0]}
+                {`${user.firstName?.trim()[0] ?? ""}${user.lastName?.trim()[0] ?? ""}` ||
+                  user.username.slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
             {unread > 0 && (
