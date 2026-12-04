@@ -7,6 +7,10 @@ import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { db } from "@/lib/db";
+import {
+  computeGroupBookProgress,
+  deduplicateGroupMembers,
+} from "@/lib/group-stats";
 import { isRenderableImageSrc } from "@/lib/image-url";
 import { requireUser } from "@/lib/require-user";
 import { publicUserSelect } from "@/lib/user-select";
@@ -53,35 +57,20 @@ export default async function Page(props: {
     notFound();
   }
 
-  const memberUserIds = new Set(group.members.map((m) => m.userId));
-  const memberBooksByUserId = new Map<
-    string,
-    (typeof groupBook.book)[number]
-  >();
-  for (const book of groupBook.book) {
-    if (
-      memberUserIds.has(book.userId) &&
-      !memberBooksByUserId.has(book.userId)
-    ) {
-      memberBooksByUserId.set(book.userId, book);
-    }
-  }
-  const activeMemberBooks = [...memberBooksByUserId.values()];
-  const completedCount = activeMemberBooks.filter((book) =>
-    isBookComplete(book),
-  ).length;
-  const readingPercent =
-    group.members.length === 0
-      ? 0
-      : Math.min(100, (activeMemberBooks.length / group.members.length) * 100);
-  const completedPercent =
-    group.members.length === 0
-      ? 0
-      : Math.min(100, (completedCount / group.members.length) * 100);
+  const uniqueMembers = deduplicateGroupMembers(group.members);
+  const memberUserIds = new Set(uniqueMembers.map((m) => m.userId));
+  const {
+    memberBooksByUserId,
+    activeMemberBooks,
+    completedCount,
+    memberCount,
+    readingPercent,
+    completedPercent,
+  } = computeGroupBookProgress(memberUserIds, groupBook.book);
 
   const ratingDict: Record<string, number | null> = {};
 
-  group.members.forEach((m) => {
+  uniqueMembers.forEach((m) => {
     const book = memberBooksByUserId.get(m.userId);
 
     ratingDict[m.userId] =
@@ -97,10 +86,10 @@ export default async function Page(props: {
   ratingKeys.sort((a, b) => (ratingDict[b] || 0) - (ratingDict[a] || 0));
 
   const rating = ratingKeys.map(
-    (key) => group.members.find((m) => m.userId === key)!,
+    (key) => uniqueMembers.find((m) => m.userId === key)!,
   );
 
-  const currentMember = group.members.find((m) => m.userId === user.id);
+  const currentMember = uniqueMembers.find((m) => m.userId === user.id);
 
   return (
     <div className="flex flex-col p-8 max-sm:mb-24">
@@ -152,7 +141,7 @@ export default async function Page(props: {
                 {readingPercent.toFixed(1)}%
               </div>
               <div className="text-sm text-muted-foreground">
-                {activeMemberBooks.length}/{group.members.length}
+                {activeMemberBooks.length}/{memberCount}
               </div>
             </div>
           </div>
@@ -171,7 +160,7 @@ export default async function Page(props: {
                 {completedPercent.toFixed(1)}%
               </div>
               <div className="text-sm text-muted-foreground">
-                {completedCount}/{group.members.length}
+                {completedCount}/{memberCount}
               </div>
             </div>
           </div>

@@ -16,6 +16,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { db } from "@/lib/db";
 import { serializeGroupBookForClient } from "@/lib/group-locks";
+import { computeGroupOverviewCounts } from "@/lib/group-stats";
 import { requireUser } from "@/lib/require-user";
 import { publicUserSelect } from "@/lib/user-select";
 import { declOfNum } from "@/lib/utils";
@@ -108,29 +109,19 @@ export default async function Page(props: {
     },
   });
 
-  const isMember = group.members.some(
-    (m) => m.userId === user?.id && m.role === GroupMemberRole.MEMBER,
-  );
+  const {
+    uniqueMembers,
+    memberUserIds,
+    memberCount,
+    groupBooksForMembers,
+    activeMembers,
+    activeBooks,
+  } = computeGroupOverviewCounts(group.members, group.groupBooks);
 
-  const memberUserIds = new Set(group.members.map((m) => m.userId));
-  const groupBooksForMembers = group.groupBooks.map((groupBook) => {
-    const seenUsers = new Set<string>();
-    return {
-      ...groupBook,
-      book: groupBook.book.filter((b) => {
-        if (!memberUserIds.has(b.userId) || seenUsers.has(b.userId)) {
-          return false;
-        }
-        seenUsers.add(b.userId);
-        return true;
-      }),
-    };
-  });
-
-  const activeMembers = group.members.filter((m) => m.user.books.length > 0);
-
-  const activeBooks = groupBooksForMembers.filter(
-    (b) => group.members.length > 0 && b.book.length === group.members.length,
+  const currentMember = uniqueMembers.find((m) => m.userId === user.id);
+  const isMember = currentMember?.role === GroupMemberRole.MEMBER;
+  const currentUserMemberIds = new Set(
+    group.members.filter((m) => m.userId === user.id).map((m) => m.id),
   );
 
   const stats = [
@@ -138,7 +129,7 @@ export default async function Page(props: {
       title: "Активных пользователей",
       description: "Участников, добавивших себе книги",
       value: activeMembers.length,
-      max: group.members.length,
+      max: memberCount,
     },
     {
       title: "Активных книг",
@@ -152,7 +143,7 @@ export default async function Page(props: {
 
   const ratingDict: { [key: string]: number } = {};
 
-  group.members.forEach((m) => {
+  uniqueMembers.forEach((m) => {
     ratingDict[m.user.id] = allBooks
       .filter((b) => b.userId === m.user.id)
       .map((book) => book.readEvents[0]?.pagesRead || 0)
@@ -164,16 +155,14 @@ export default async function Page(props: {
   ratingKeys.sort((a, b) => ratingDict[b] - ratingDict[a]);
 
   const rating = ratingKeys.map(
-    (key) => group.members.find((m) => m.user.id === key)!,
+    (key) => uniqueMembers.find((m) => m.user.id === key)!,
   );
 
-  const currentMember = group.members.find((m) => m.userId === user?.id);
-
   const visibleSuggestions = isMember
-    ? group.suggestions.filter((s) => s.memberId === currentMember?.id)
+    ? group.suggestions.filter((s) => currentUserMemberIds.has(s.memberId))
     : group.suggestions;
 
-  const clientMembers = group.members.map(
+  const clientMembers = uniqueMembers.map(
     ({ user: _user, ...member }) => member,
   );
   const clientGroupBooks = group.groupBooks.map((groupBook) =>
@@ -196,12 +185,8 @@ export default async function Page(props: {
             </div>
             •
             <div>
-              {group.members.length}{" "}
-              {declOfNum(group.members.length, [
-                "участник",
-                "участника",
-                "участников",
-              ])}
+              {memberCount}{" "}
+              {declOfNum(memberCount, ["участник", "участника", "участников"])}
             </div>
             •
             <div>
@@ -231,8 +216,9 @@ export default async function Page(props: {
           ) : (
             <LeaveGroupButton groupId={group.id} />
           )}
-          {group.members.find((m) => m.userId === user.id)?.role ===
-            GroupMemberRole.CREATOR && <DeleteGroupButton groupId={group.id} />}
+          {currentMember?.role === GroupMemberRole.CREATOR && (
+            <DeleteGroupButton groupId={group.id} />
+          )}
           {allGroups.length === 1 && <AddGroupButton />}
         </div>
       </div>
@@ -276,7 +262,7 @@ export default async function Page(props: {
             </div>
           </div>
           <ScrollArea className="h-[40vh]">
-            {group.members.map((member) => (
+            {uniqueMembers.map((member) => (
               <div
                 className="mt-2 flex items-center gap-2 rounded-xl p-2 transition-all"
                 key={member.id}
