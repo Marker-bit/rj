@@ -5,7 +5,7 @@ import { checkRateLimit, resetRateLimitBucketsForTest } from "@/lib/rate-limit";
 const mocks = vi.hoisted(() => ({
   verify: vi.fn(),
   userFindFirst: vi.fn(),
-  createSession: vi.fn(),
+  createSessionIfPasswordCurrent: vi.fn(),
   createSessionCookie: vi.fn(),
   cookieSet: vi.fn(),
 }));
@@ -21,8 +21,8 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 vi.mock("@/lib/auth", () => ({
+  createSessionIfPasswordCurrent: mocks.createSessionIfPasswordCurrent,
   lucia: {
-    createSession: mocks.createSession,
     createSessionCookie: mocks.createSessionCookie,
   },
 }));
@@ -64,7 +64,7 @@ async function runSequential<T>(
 beforeEach(() => {
   vi.clearAllMocks();
   resetRateLimitBucketsForTest();
-  mocks.createSession.mockResolvedValue({ id: "sess-1" });
+  mocks.createSessionIfPasswordCurrent.mockResolvedValue({ id: "sess-1" });
   mocks.createSessionCookie.mockReturnValue({
     name: "auth_session",
     value: "sess-1",
@@ -246,6 +246,25 @@ describe("POST /api/auth/login rate limiting", () => {
     );
     expect(res.status).toBe(200);
     expect(mocks.verify).toHaveBeenCalledWith("hash", longPassword);
+  });
+
+  it("rejects login without issuing a cookie if the password changed during verification", async () => {
+    mocks.userFindFirst.mockResolvedValue({
+      id: "u1",
+      hashedPassword: "old-hash",
+    });
+    mocks.verify.mockResolvedValue(true);
+    mocks.createSessionIfPasswordCurrent.mockResolvedValueOnce(null);
+
+    const res = await POST(
+      makeLoginRequest({ username: "alice", password: "old-password" }),
+    );
+    expect(res.status).toBe(400);
+    expect(mocks.createSessionIfPasswordCurrent).toHaveBeenCalledWith(
+      "u1",
+      "old-hash",
+    );
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
   });
 
   it("applies tight per-IP failure limits behind a trusted proxy without charging victim accounts or blocking successful logins", async () => {

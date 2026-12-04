@@ -63,8 +63,11 @@ export async function setPassword(userId: string, password: string) {
     throw new Error("Пароль должен содержать от 8 до 256 символов");
   }
   const hashedPassword = await hash(password);
-  const [user] = await db.$transaction([
-    db.user.update({
+  const user = await db.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE
+    `;
+    const updated = await tx.user.update({
       where: {
         id: userId,
       },
@@ -72,13 +75,14 @@ export async function setPassword(userId: string, password: string) {
         hashedPassword,
       },
       select: adminUserSelect,
-    }),
-    db.session.deleteMany({
+    });
+    await tx.session.deleteMany({
       where: {
         userId,
       },
-    }),
-  ]);
+    });
+    return updated;
+  });
 
   return user;
 }

@@ -161,17 +161,20 @@ export async function resetPassword(data: {
 
   const hashedPassword = await hash(parsed.data.password);
 
-  await db.$transaction([
-    db.user.update({
+  await db.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR UPDATE
+    `;
+    await tx.user.update({
       where: {
         id: user.id,
       },
       data: {
         hashedPassword,
       },
-    }),
-    db.session.deleteMany({ where: { userId: user.id } }),
-  ]);
+    });
+    await tx.session.deleteMany({ where: { userId: user.id } });
+  });
 
   return {
     error: false,

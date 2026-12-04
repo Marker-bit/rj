@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   userFindUnique: vi.fn(),
   userUpdate: vi.fn(),
   sessionDeleteMany: vi.fn(),
+  queryRaw: vi.fn(),
   transaction: vi.fn(),
   hash: vi.fn(),
 }));
@@ -65,7 +66,15 @@ beforeEach(() => {
   resetRateLimitBucketsForTest();
   mocks.headers.mockResolvedValue(new Headers({ "x-real-ip": "203.0.113.5" }));
   mocks.hash.mockResolvedValue("hashed-pw");
-  mocks.transaction.mockResolvedValue([]);
+  mocks.queryRaw.mockResolvedValue([{ id: "u1" }]);
+  mocks.transaction.mockImplementation(
+    async (cb: (tx: unknown) => Promise<unknown>) =>
+      cb({
+        $queryRaw: mocks.queryRaw,
+        user: { update: mocks.userUpdate },
+        session: { deleteMany: mocks.sessionDeleteMany },
+      }),
+  );
 });
 
 describe("resetPassword", () => {
@@ -108,6 +117,13 @@ describe("resetPassword", () => {
       expect.objectContaining({ where: { username: "alice" } }),
     );
     expect(mocks.transaction).toHaveBeenCalledTimes(1);
+    expect(mocks.queryRaw).toHaveBeenCalledTimes(1);
+    expect(mocks.userUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "u1" },
+        data: { hashedPassword: "hashed-pw" },
+      }),
+    );
     expect(mocks.sessionDeleteMany).toHaveBeenCalledWith({
       where: { userId: "u1" },
     });

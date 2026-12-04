@@ -1,7 +1,7 @@
 import { verify } from "@node-rs/argon2";
 import { cookies } from "next/headers";
 import { type NextRequest, NextResponse } from "next/server";
-import { lucia } from "@/lib/auth";
+import { createSessionIfPasswordCurrent, lucia } from "@/lib/auth";
 import { db } from "@/lib/db";
 import {
   acquireRateLimitBatch,
@@ -76,12 +76,19 @@ export async function POST(request: NextRequest) {
       const validPassword = await verify(user.hashedPassword, password);
 
       if (validPassword) {
+        const session = await createSessionIfPasswordCurrent(
+          user.id,
+          user.hashedPassword,
+        );
+        if (!session) {
+          reservation.commitFailure();
+          return fail("Неправильный логин или пароль", 400);
+        }
         const keysToReset = [
           ...(ipAccountKey !== null ? [ipAccountKey] : []),
           ...(hasUsername ? [accountBucketKey] : []),
         ];
         reservation.release(keysToReset);
-        const session = await lucia.createSession(user.id, {});
         const sessionCookie = lucia.createSessionCookie(session.id);
         (await cookies()).set(
           sessionCookie.name,
