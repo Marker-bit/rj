@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { PublicUser } from "@/lib/user-types";
 import { dateToString } from "@/lib/date";
-import { isAllowedImageUrl } from "@/lib/image-url";
+import { isRenderableImageSrc } from "@/lib/image-url";
 import { cn, declOfNum } from "@/lib/utils";
 
 export type ActivityEvent = ReadEvent & {
@@ -47,7 +47,7 @@ export default function Event({ event }: { event: ActivityEvent }) {
         </div>
       </Link>
       <div className="flex gap-2">
-        {book.coverUrl && isAllowedImageUrl(book.coverUrl) && (
+        {book.coverUrl && isRenderableImageSrc(book.coverUrl) && (
           <Image
             src={book.coverUrl}
             alt={`Обложка книги «${book.title}»`}
