@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Edit, Loader } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
+import { toast } from "sonner";
 import { BookCoverField, BookTextFields } from "@/components/book/book-fields";
 import type { z } from "zod";
 import {
@@ -59,11 +60,29 @@ export function EditGroupBookModal({
   }, [open, book, form]);
 
   const editMutation = useMutation({
-    mutationFn: (values: z.input<typeof groupBookSchema>) =>
-      fetch(`/api/groups/${book.group.id}/books/${book.id}/`, {
-        method: "PATCH",
-        body: JSON.stringify(omitUnchangedCoverUrl(values, coverBaseline)),
-      }),
+    mutationFn: async (values: z.input<typeof groupBookSchema>) => {
+      const response = await fetch(
+        `/api/groups/${book.group.id}/books/${book.id}/`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(omitUnchangedCoverUrl(values, coverBaseline)),
+        },
+      );
+      if (!response.ok) {
+        const res = await response.json().catch(() => null);
+        throw new Error(
+          typeof res?.error === "string"
+            ? res.error
+            : "Не удалось сохранить книгу",
+        );
+      }
+    },
+    onError: (error) => {
+      toast.error("Не удалось сохранить книгу", {
+        description: error.message,
+      });
+    },
+    meta: { errorHandled: true },
     onSuccess: (_data, variables) => {
       setCoverBaseline(variables.coverUrl ?? "");
       queryClient.invalidateQueries({
@@ -73,12 +92,12 @@ export function EditGroupBookModal({
         queryKey: ["events"],
       });
       void revalidate("groups");
+      setOpen(false);
     },
   });
 
-  async function onSubmit(values: z.input<typeof groupBookSchema>) {
-    await editMutation.mutateAsync(values);
-    setOpen(false);
+  function onSubmit(values: z.input<typeof groupBookSchema>) {
+    editMutation.mutate(values);
   }
 
   return (

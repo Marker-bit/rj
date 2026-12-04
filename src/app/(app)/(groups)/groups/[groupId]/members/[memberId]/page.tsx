@@ -18,7 +18,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { db } from "@/lib/db";
-import { isAllowedImageUrl } from "@/lib/image-url";
+import { isRenderableImageSrc } from "@/lib/image-url";
 import { requireUser } from "@/lib/require-user";
 import { publicUserSelect } from "@/lib/user-select";
 import { declOfNum } from "@/lib/utils";
@@ -141,7 +141,7 @@ export default async function Page(props: {
               className="flex items-center gap-2 rounded-md p-2"
               key={book.id}
             >
-              {book.coverUrl && isAllowedImageUrl(book.coverUrl) && (
+              {book.coverUrl && isRenderableImageSrc(book.coverUrl) && (
                 <Image
                   src={book.coverUrl}
                   alt={`Обложка книги «${book.title}»`}

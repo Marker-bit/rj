@@ -2,6 +2,8 @@ import { z } from "zod";
 
 const SINGLE_SUBDOMAIN_UFS_RE = /^[a-z0-9-]+\.ufs\.sh$/i;
 const VERCEL_STORAGE_SUFFIX = ".vercel-storage.com";
+const SAFE_LOCAL_IMAGE_PATH_RE =
+  /^\/(?!\/)[a-zA-Z0-9._/-]+\.(?:png|jpe?g|webp|gif|avif|svg)$/i;
 const BASE64_IMAGE_DATA_URL_RE =
   /^data:image\/(?:png|jpeg|jpg|webp|gif|avif);base64,[A-Za-z0-9+/=]+$/i;
 const MAX_BASE64_IMAGE_LENGTH = 6_000_000;
@@ -47,6 +49,29 @@ export function isAllowedImageUrl(raw: string): boolean {
   }
 
   return false;
+}
+
+/**
+ * Checks that `raw` is a safe relative path to a bundled static image asset
+ * under `public/` (e.g. `/book.png`), rejecting protocol-relative URLs,
+ * backslashes, query strings, and path traversal segments.
+ */
+export function isSafeLocalImagePath(raw: string): boolean {
+  return (
+    SAFE_LOCAL_IMAGE_PATH_RE.test(raw) &&
+    !raw.includes("..") &&
+    !raw.includes("\\")
+  );
+}
+
+/**
+ * Checks whether `raw` can be rendered safely by `next/image`: either an
+ * allowlisted remote image URL or a safe bundled local asset path.
+ * Keep `isAllowedImageUrl` for validating new/replacement remote URLs and
+ * server-side fetches.
+ */
+export function isRenderableImageSrc(raw: string): boolean {
+  return isAllowedImageUrl(raw) || isSafeLocalImagePath(raw);
 }
 
 export function isBase64ImageDataUrl(raw: string): boolean {

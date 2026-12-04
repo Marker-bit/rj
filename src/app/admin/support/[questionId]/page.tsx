@@ -2,7 +2,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import AnswerQuestion from "@/app/(app)/support/answer-question";
 import { db } from "@/lib/db";
-import { isAllowedImageUrl } from "@/lib/image-url";
+import { isRenderableImageSrc } from "@/lib/image-url";
 import { requireAdminPage } from "@/lib/require-admin";
 import { publicUserSelect } from "@/lib/user-select";
 import QuestionButtons from "./question-buttons";
@@ -30,7 +30,7 @@ export default async function Page(props: {
     <div className="m-2 flex flex-col gap-2">
       <div className="flex items-center gap-2">
         {question.fromUser.avatarUrl &&
-          isAllowedImageUrl(question.fromUser.avatarUrl) && (
+          isRenderableImageSrc(question.fromUser.avatarUrl) && (
             <Image
               src={question.fromUser.avatarUrl}
               alt={"avatar"}
@@ -59,7 +59,7 @@ export default async function Page(props: {
           <div key={answer.id} className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
               {answer.fromUser.avatarUrl &&
-                isAllowedImageUrl(answer.fromUser.avatarUrl) && (
+                isRenderableImageSrc(answer.fromUser.avatarUrl) && (
                   <Image
                     src={answer.fromUser.avatarUrl}
                     alt={"avatar"}

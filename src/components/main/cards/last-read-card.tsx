@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { getLastReadBook } from "@/lib/books";
-import { isAllowedImageUrl } from "@/lib/image-url";
+import { isRenderableImageSrc } from "@/lib/image-url";
 import { validateRequest } from "@/lib/server-validate-request";
 import { ReadButton } from "./read-button";
 
@@ -17,7 +17,7 @@ export default async function LastReadCard() {
 
   return (
     <div className="bg-card text-card-foreground relative flex items-center gap-4 overflow-hidden rounded-2xl border p-6 shadow-sm">
-      {lastReadBook.coverUrl && isAllowedImageUrl(lastReadBook.coverUrl) && (
+      {lastReadBook.coverUrl && isRenderableImageSrc(lastReadBook.coverUrl) && (
         <Image
           src={lastReadBook.coverUrl}
           alt={`Обложка книги «${lastReadBook.title}»`}

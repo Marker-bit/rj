@@ -3,6 +3,8 @@ import {
   fetchAllowedImageDataUrl,
   isAllowedImageUrl,
   isBase64ImageDataUrl,
+  isRenderableImageSrc,
+  isSafeLocalImagePath,
 } from "./image-url";
 
 describe("isAllowedImageUrl", () => {
@@ -34,6 +36,32 @@ describe("isAllowedImageUrl", () => {
       "javascript:alert(1)",
     ]) {
       expect(isAllowedImageUrl(bad)).toBe(false);
+    }
+  });
+});
+
+describe("isSafeLocalImagePath / isRenderableImageSrc", () => {
+  it("allows safe bundled local asset paths for rendering without relaxing isAllowedImageUrl", () => {
+    expect(isSafeLocalImagePath("/book.png")).toBe(true);
+    expect(isSafeLocalImagePath("/images/icons/icon-128x128.png")).toBe(true);
+    expect(isRenderableImageSrc("/book.png")).toBe(true);
+    expect(isRenderableImageSrc("https://utfs.io/f/abc.png")).toBe(true);
+    expect(isAllowedImageUrl("/book.png")).toBe(false);
+  });
+
+  it("rejects protocol-relative, traversal, query, and unconfigured host URLs", () => {
+    for (const bad of [
+      "//evil.example/book.png",
+      "/../secret.png",
+      "/images/../secret.png",
+      "/book.png?next=1",
+      "/book.png#hash",
+      "/book.html",
+      "book.png",
+      "https://legacy.cdn.example/cover.png",
+    ]) {
+      expect(isSafeLocalImagePath(bad)).toBe(false);
+      expect(isRenderableImageSrc(bad)).toBe(false);
     }
   });
 });
