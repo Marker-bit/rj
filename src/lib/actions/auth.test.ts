@@ -149,4 +149,33 @@ describe("resetPassword", () => {
       delete process.env.TRUST_PROXY;
     }
   });
+
+  it("uses a separate higher ceiling on direct deployments without throttling unrelated accounts after 10 attempts", async () => {
+    delete process.env.TRUST_PROXY;
+    mocks.headers.mockResolvedValue(new Headers());
+    mocks.userFindUnique.mockResolvedValue(null);
+
+    // 12 attempts across different accounts exceed the per-IP limit (10)
+    // but must still be allowed under the direct-deployment policy
+    const results = await Promise.all(
+      Array.from({ length: 12 }, (_, i) =>
+        resetPassword({ ...validPayload, username: `direct_user_${i}` }),
+      ),
+    );
+    expect(
+      results.every((r) => !r.message?.includes("Слишком много попыток")),
+    ).toBe(true);
+
+    // Per-account limit (5/hr) is still strictly enforced
+    await Promise.all(
+      Array.from({ length: 5 }, () =>
+        resetPassword({ ...validPayload, username: "same_user" }),
+      ),
+    );
+    const sixth = await resetPassword({
+      ...validPayload,
+      username: "same_user",
+    });
+    expect(sixth.message).toContain("Слишком много попыток");
+  });
 });

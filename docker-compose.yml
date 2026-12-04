@@ -41,6 +41,8 @@ services:
     environment:
       DB_PRISMA_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/rj?schema=public"
       DB_URL_NON_POOLING: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/rj?schema=public"
+      # Set TRUST_PROXY=true when deploying behind a reverse proxy (nginx, Caddy, Traefik)
+      # so per-IP auth rate limits use the forwarded client address instead of the direct policy.
     ports:
       - 3000:80
 

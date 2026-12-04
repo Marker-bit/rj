@@ -1,13 +1,13 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkClientRateLimit, getClientIp } from "@/lib/rate-limit";
 import { fail } from "@/lib/api-route";
 
 export async function GET(req: NextRequest) {
   const ip = getClientIp(req.headers);
-  const rateLimit = checkRateLimit(`username:${ip}`, {
-    limit: 60,
-    windowMs: 60 * 1000,
+  const rateLimit = checkClientRateLimit("username", ip, {
+    perIp: { limit: 60, windowMs: 60 * 1000 },
+    unidentified: { limit: 300, windowMs: 60 * 1000 },
   });
   if (!rateLimit.ok) {
     return fail("Слишком много попыток", 429);

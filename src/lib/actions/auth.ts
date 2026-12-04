@@ -6,7 +6,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { lucia } from "../auth";
 import { db } from "../db";
-import { checkRateLimit, getClientIp } from "../rate-limit";
+import {
+  checkClientRateLimit,
+  checkRateLimit,
+  getClientIp,
+} from "../rate-limit";
 import { validateRequest } from "../server-validate-request";
 
 const resetBookPayloadSchema = z
@@ -66,9 +70,9 @@ export async function resetPassword(data: {
   }
 
   const ip = getClientIp(await headers());
-  const ipRateLimit = checkRateLimit(`reset:ip:${ip}`, {
-    limit: 10,
-    windowMs: 60 * 60 * 1000,
+  const ipRateLimit = checkClientRateLimit("reset", ip, {
+    perIp: { limit: 10, windowMs: 60 * 60 * 1000 },
+    unidentified: { limit: 100, windowMs: 60 * 60 * 1000 },
   });
   if (!ipRateLimit.ok) {
     const minutes = Math.max(1, Math.ceil(ipRateLimit.retryAfterMs / 60_000));

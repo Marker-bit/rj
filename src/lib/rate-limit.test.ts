@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  checkClientRateLimit,
   checkRateLimit,
   clearRateLimit,
   getClientIp,
   getRateLimitBucketCountForTest,
+  isClientRateLimited,
+  isRateLimited,
   resetRateLimitBucketsForTest,
 } from "./rate-limit";
 
@@ -38,6 +41,21 @@ describe("checkRateLimit", () => {
     expect(checkRateLimit("login:account:victim", opts, now).ok).toBe(false);
   });
 
+  it("preserves buckets locked at exact limit via isRateLimited under flood", () => {
+    const now = 1_000_000;
+    const opts = { limit: 2, windowMs: 60_000 };
+
+    checkRateLimit("login:account:victim", opts, now);
+    checkRateLimit("login:account:victim", opts, now);
+    expect(isRateLimited("login:account:victim", opts, now).ok).toBe(false);
+
+    for (let i = 0; i < 10_500; i += 1) {
+      checkRateLimit(`flood:${i}`, { limit: 5, windowMs: 60_000 }, now);
+    }
+
+    expect(isRateLimited("login:account:victim", opts, now).ok).toBe(false);
+  });
+
   it("blocks requests exceeding the limit within the window and supports clearing", () => {
     const now = 1_000_000;
     expect(checkRateLimit("k", { limit: 2, windowMs: 10_000 }, now).ok).toBe(
@@ -57,13 +75,13 @@ describe("checkRateLimit", () => {
 });
 
 describe("getClientIp", () => {
-  it("ignores proxy headers on direct connections without a trusted proxy boundary", () => {
+  it("returns null on direct connections without a trusted proxy boundary", () => {
     const headers = new Headers({
       "cf-connecting-ip": "198.51.100.7",
       "x-real-ip": "9.9.9.9",
       "x-forwarded-for": "spoofed-ip, 203.0.113.10",
     });
-    expect(getClientIp(headers)).toBe("direct");
+    expect(getClientIp(headers)).toBeNull();
   });
 
   it("ignores cf-connecting-ip unless TRUST_CF_CONNECTING_IP=true and trusts x-real-ip when TRUST_PROXY=true", () => {
@@ -84,5 +102,35 @@ describe("getClientIp", () => {
       "x-forwarded-for": "spoofed-ip, 203.0.113.10",
     });
     expect(getClientIp(headers)).toBe("203.0.113.10");
+  });
+});
+
+describe("checkClientRateLimit / isClientRateLimited", () => {
+  it("applies separate policies for verified IPs vs unidentified clients", () => {
+    const now = 1_000_000;
+    const policy = {
+      perIp: { limit: 2, windowMs: 60_000 },
+      unidentified: { limit: 5, windowMs: 60_000 },
+    };
+
+    expect(checkClientRateLimit("reg", "203.0.113.10", policy, now).ok).toBe(
+      true,
+    );
+    expect(checkClientRateLimit("reg", "203.0.113.10", policy, now).ok).toBe(
+      true,
+    );
+    expect(isClientRateLimited("reg", "203.0.113.10", policy, now).ok).toBe(
+      false,
+    );
+    expect(checkClientRateLimit("reg", "203.0.113.10", policy, now).ok).toBe(
+      false,
+    );
+
+    // Unidentified clients use their own separate ceiling
+    for (let i = 0; i < 5; i += 1) {
+      expect(checkClientRateLimit("reg", null, policy, now).ok).toBe(true);
+    }
+    expect(isClientRateLimited("reg", null, policy, now).ok).toBe(false);
+    expect(checkClientRateLimit("reg", null, policy, now).ok).toBe(false);
   });
 });

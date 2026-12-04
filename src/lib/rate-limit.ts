@@ -23,7 +23,7 @@ function evictNonBlockedOverflow(): boolean {
     if (buckets.size < MAX_BUCKETS) {
       return true;
     }
-    if (entry.count <= entry.limit) {
+    if (entry.count < entry.limit) {
       buckets.delete(key);
     }
   }
@@ -38,7 +38,13 @@ function hasTrustedProxy(): boolean {
   );
 }
 
-export function getClientIp(headers: Headers): string {
+/**
+ * Returns a verified client IP when deployed behind a trusted proxy boundary
+ * (`TRUST_CF_CONNECTING_IP=true`, `TRUST_PROXY=true`, `VERCEL=1`, or
+ * `RAILWAY_ENVIRONMENT`), or `null` when the client address is unavailable
+ * (e.g. direct Docker deployments without a reverse proxy).
+ */
+export function getClientIp(headers: Headers): string | null {
   if (process.env.TRUST_CF_CONNECTING_IP === "true") {
     const cfIp = headers.get("cf-connecting-ip")?.trim();
     if (cfIp) {
@@ -46,7 +52,7 @@ export function getClientIp(headers: Headers): string {
     }
   }
   if (!hasTrustedProxy()) {
-    return "direct";
+    return null;
   }
   const realIp = headers.get("x-real-ip")?.trim();
   if (realIp) {
@@ -62,7 +68,59 @@ export function getClientIp(headers: Headers): string {
       return parts[parts.length - 1];
     }
   }
-  return "unknown";
+  return null;
+}
+
+export type RateLimitWindow = { limit: number; windowMs: number };
+
+export type ClientRateLimitPolicy = {
+  /** Tight per-IP limit used when a verified client address is available. */
+  perIp: RateLimitWindow;
+  /**
+   * Separate process-wide ceiling used when no verified client address is
+   * available (for example, direct Docker deployments without a trusted proxy),
+   * preventing a single per-IP quota from throttling all users together.
+   */
+  unidentified: RateLimitWindow;
+};
+
+export function isRateLimited(
+  key: string,
+  { limit }: { limit: number },
+  now: number = Date.now(),
+): { ok: boolean; retryAfterMs: number } {
+  const entry = buckets.get(key);
+  if (!entry || entry.resetAt <= now) {
+    return { ok: true, retryAfterMs: 0 };
+  }
+  if (entry.count >= limit) {
+    return { ok: false, retryAfterMs: entry.resetAt - now };
+  }
+  return { ok: true, retryAfterMs: 0 };
+}
+
+export function isClientRateLimited(
+  namespace: string,
+  ip: string | null,
+  policy: ClientRateLimitPolicy,
+  now: number = Date.now(),
+): { ok: boolean; retryAfterMs: number } {
+  if (ip !== null) {
+    return isRateLimited(`${namespace}:ip:${ip}`, policy.perIp, now);
+  }
+  return isRateLimited(`${namespace}:unidentified`, policy.unidentified, now);
+}
+
+export function checkClientRateLimit(
+  namespace: string,
+  ip: string | null,
+  policy: ClientRateLimitPolicy,
+  now: number = Date.now(),
+): { ok: boolean; retryAfterMs: number } {
+  if (ip !== null) {
+    return checkRateLimit(`${namespace}:ip:${ip}`, policy.perIp, now);
+  }
+  return checkRateLimit(`${namespace}:unidentified`, policy.unidentified, now);
 }
 
 export function checkRateLimit(

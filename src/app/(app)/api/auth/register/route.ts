@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { type NextRequest, NextResponse } from "next/server";
 import { lucia } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkClientRateLimit, getClientIp } from "@/lib/rate-limit";
 import { validateRequest } from "@/lib/server-validate-request";
 import { registerSchema } from "@/lib/validation/schemas";
 import { fail } from "@/lib/api-route";
@@ -33,9 +33,9 @@ export async function POST(request: NextRequest) {
   }
 
   const ip = getClientIp(request.headers);
-  const rateLimit = checkRateLimit(`register:${ip}`, {
-    limit: 5,
-    windowMs: 60 * 60 * 1000,
+  const rateLimit = checkClientRateLimit("register", ip, {
+    perIp: { limit: 5, windowMs: 60 * 60 * 1000 },
+    unidentified: { limit: 60, windowMs: 60 * 60 * 1000 },
   });
   if (!rateLimit.ok) {
     return fail("Слишком много попыток", 429);
