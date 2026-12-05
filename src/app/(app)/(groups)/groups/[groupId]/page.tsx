@@ -16,7 +16,10 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { db } from "@/lib/db";
 import { serializeGroupBookForClient } from "@/lib/group-locks";
-import { computeGroupOverviewCounts } from "@/lib/group-stats";
+import {
+  computeGroupOverviewCounts,
+  isPrivilegedGroupRole,
+} from "@/lib/group-stats";
 import { requireUser } from "@/lib/require-user";
 import { publicUserSelect } from "@/lib/user-select";
 import { declOfNum } from "@/lib/utils";
@@ -92,22 +95,6 @@ export default async function Page(props: {
       </div>
     );
   }
-  const allGroups = await db.group.findMany({
-    where: { members: { some: { userId: user.id } } },
-  });
-  const myBooksFromGroup = await db.book.findMany({
-    where: {
-      userId: user?.id,
-      groupBook: {
-        groupId: group.id,
-      },
-    },
-    include: {
-      readEvents: {
-        orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }],
-      },
-    },
-  });
 
   const {
     uniqueMembers,
@@ -119,10 +106,40 @@ export default async function Page(props: {
   } = computeGroupOverviewCounts(group.members, group.groupBooks);
 
   const currentMember = uniqueMembers.find((m) => m.userId === user.id);
-  const isMember = currentMember?.role === GroupMemberRole.MEMBER;
+  if (!currentMember) {
+    return (
+      <div className="flex flex-col items-center gap-3 p-4">
+        <p className="text-6xl font-black">404</p>
+        <p>Группа не найдена, или вы не состоите в ней.</p>
+        <Button asChild>
+          <Link href="/groups">К группам</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  const isPrivileged = isPrivilegedGroupRole(currentMember.role);
+  const isMember = !isPrivileged;
   const currentUserMemberIds = new Set(
     group.members.filter((m) => m.userId === user.id).map((m) => m.id),
   );
+
+  const allGroups = await db.group.findMany({
+    where: { members: { some: { userId: user.id } } },
+  });
+  const myBooksFromGroup = await db.book.findMany({
+    where: {
+      userId: user.id,
+      groupBook: {
+        groupId: group.id,
+      },
+    },
+    include: {
+      readEvents: {
+        orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }],
+      },
+    },
+  });
 
   const stats = [
     {
@@ -158,9 +175,9 @@ export default async function Page(props: {
     (key) => uniqueMembers.find((m) => m.user.id === key)!,
   );
 
-  const visibleSuggestions = isMember
-    ? group.suggestions.filter((s) => currentUserMemberIds.has(s.memberId))
-    : group.suggestions;
+  const visibleSuggestions = isPrivileged
+    ? group.suggestions
+    : group.suggestions.filter((s) => currentUserMemberIds.has(s.memberId));
 
   const clientMembers = uniqueMembers.map(
     ({ user: _user, ...member }) => member,
@@ -238,7 +255,7 @@ export default async function Page(props: {
             <Users className="size-4" />
             <div>Участники</div>
             <div className="ml-auto flex items-center gap-2">
-              {!isMember && (
+              {isPrivileged && (
                 <>
                   <AddMemberButton
                     group={{

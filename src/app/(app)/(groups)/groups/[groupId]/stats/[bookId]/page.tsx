@@ -1,4 +1,3 @@
-import { GroupMemberRole } from "@/generated/prisma/enums";
 import { isBookComplete } from "@/lib/reading-events";
 import { BarChartHorizontalBig, ChevronLeft } from "lucide-react";
 import Image from "next/image";
@@ -10,6 +9,7 @@ import { db } from "@/lib/db";
 import {
   computeGroupBookProgress,
   deduplicateGroupMembers,
+  isPrivilegedGroupRole,
 } from "@/lib/group-stats";
 import { isRenderableImageSrc } from "@/lib/image-url";
 import { requireUser } from "@/lib/require-user";
@@ -90,6 +90,10 @@ export default async function Page(props: {
   );
 
   const currentMember = uniqueMembers.find((m) => m.userId === user.id);
+  if (!currentMember) {
+    notFound();
+  }
+  const isPrivileged = isPrivilegedGroupRole(currentMember.role);
 
   return (
     <div className="flex flex-col p-8 max-sm:mb-24">
@@ -170,8 +174,7 @@ export default async function Page(props: {
           {rating.map((member, i) => {
             const rawSavedBook = memberBooksByUserId.get(member.userId);
             const canSeeDescription =
-              currentMember!.role !== GroupMemberRole.MEMBER ||
-              currentMember!.userId === member.userId;
+              isPrivileged || currentMember.userId === member.userId;
             const savedBook = rawSavedBook
               ? {
                   pages: rawSavedBook.pages,
@@ -186,7 +189,7 @@ export default async function Page(props: {
             return (
               <MemberInfo
                 key={member.userId}
-                currentMember={currentMember!}
+                currentMember={currentMember}
                 member={member}
                 i={i}
                 groupBook={{

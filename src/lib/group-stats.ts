@@ -7,6 +7,12 @@ const ROLE_PRIORITY: Record<GroupMemberRole, number> = {
   [GroupMemberRole.CREATOR]: 2,
 };
 
+export function isPrivilegedGroupRole(
+  role: GroupMemberRole | null | undefined,
+): boolean {
+  return role === GroupMemberRole.CREATOR || role === GroupMemberRole.MODERATOR;
+}
+
 /**
  * Deduplicates legacy duplicate membership rows by `userId`, keeping the row
  * with the highest effective role (`CREATOR > MODERATOR > MEMBER`).
