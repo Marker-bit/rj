@@ -2,7 +2,6 @@
 
 import { hash } from "@node-rs/argon2";
 import { cookies, headers } from "next/headers";
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { lucia } from "../auth";
 import { db } from "../db";
@@ -183,21 +182,23 @@ export async function resetPassword(data: {
 
 export async function logOut() {
   const { session } = await validateRequest();
+  const sessionCookie = lucia.createBlankSessionCookie();
+
   if (!session) {
-    return NextResponse.json(
-      {
-        error: "Unauthorized",
-      },
-      { status: 401 },
+    (await cookies()).set(
+      sessionCookie.name,
+      sessionCookie.value,
+      sessionCookie.attributes,
     );
+    return { ok: false, error: "Unauthorized" };
   }
 
   await lucia.invalidateSession(session.id);
 
-  const sessionCookie = lucia.createBlankSessionCookie();
   (await cookies()).set(
     sessionCookie.name,
     sessionCookie.value,
     sessionCookie.attributes,
   );
+  return { ok: true };
 }

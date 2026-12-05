@@ -18,6 +18,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { db } from "@/lib/db";
+import { deduplicateGroupMembers } from "@/lib/group-stats";
 import { isRenderableImageSrc } from "@/lib/image-url";
 import { requireUser } from "@/lib/require-user";
 import { publicUserSelect } from "@/lib/user-select";
@@ -32,63 +33,74 @@ export default async function Page(props: {
   const params = await props.params;
   const user = await requireUser();
 
-  const group = await db.group.findUnique({
-    where: { id: params.groupId, members: { some: { userId: user.id } } },
-    include: {
-      members: {
+  const snapshot = await db.$transaction(
+    async (tx) => {
+      const group = await tx.group.findUnique({
+        where: { id: params.groupId, members: { some: { userId: user.id } } },
         include: {
-          user: { select: publicUserSelect },
-        },
-      },
-      groupBooks: {
-        include: {
-          book: {
+          members: {
             include: {
-              readEvents: {
-                orderBy: { readAt: "desc" },
+              user: { select: publicUserSelect },
+            },
+          },
+          groupBooks: {
+            include: {
+              book: {
+                include: {
+                  readEvents: {
+                    orderBy: { readAt: "desc" },
+                  },
+                },
               },
             },
           },
         },
-      },
+      });
+      if (!group) {
+        return null;
+      }
+      const currentMember = deduplicateGroupMembers(group.members).find(
+        (m) => m.userId === user.id,
+      );
+      if (!currentMember) {
+        return null;
+      }
+
+      const member = await tx.groupMember.findUnique({
+        where: {
+          groupId: params.groupId,
+          id: params.memberId,
+        },
+        include: {
+          user: { select: publicUserSelect },
+          booksAdded: true,
+        },
+      });
+      if (!member) {
+        return null;
+      }
+
+      const booksSaved = await tx.book.findMany({
+        where: {
+          userId: member.user.id,
+          groupBook: {
+            groupId: group.id,
+          },
+        },
+        include: {
+          readEvents: { orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }] },
+          groupBook: true,
+        },
+      });
+
+      return { group, currentMember, member, booksSaved };
     },
-  });
-  if (!group) {
-    notFound();
-  }
-  const currentMember = group.members.find(
-    (member) => member.userId === user.id,
+    { isolationLevel: "RepeatableRead" },
   );
-
-  if (!currentMember) {
+  if (!snapshot) {
     notFound();
   }
-
-  const member = await db.groupMember.findUnique({
-    where: {
-      groupId: params.groupId,
-      id: params.memberId,
-    },
-    include: {
-      user: { select: publicUserSelect },
-      booksAdded: true,
-    },
-  });
-
-  if (!member) notFound();
-
-  const booksSaved = await db.book.findMany({
-    where: {
-      userId: member.user.id,
-      groupBook: {
-        groupId: group.id,
-      },
-    },
-    include: {
-      readEvents: { orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }] },
-      groupBook: true,
-    },
-  });
+  const { currentMember, member, booksSaved } = snapshot;
 
   return (
     <div className="flex flex-col p-8 max-sm:mb-24">

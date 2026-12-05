@@ -4,6 +4,10 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { GroupsEmpty } from "@/app/(app)/(groups)/groups/groups-empty";
 import { db } from "@/lib/db";
+import {
+  deduplicateGroupMembers,
+  isPrivilegedGroupRole,
+} from "@/lib/group-stats";
 import { pageMetadata } from "@/lib/page-metadata";
 import { requireUser } from "@/lib/require-user";
 import { declOfNum } from "@/lib/utils";
@@ -15,20 +19,32 @@ export const metadata = pageMetadata("Группы");
 
 export default async function Page() {
   const user = await requireUser();
-  const groups = await db.group.findMany({
-    where: {
-      members: {
-        some: {
-          userId: user.id,
+  const rawGroups = await db.$transaction(
+    async (tx) =>
+      tx.group.findMany({
+        where: {
+          members: {
+            some: {
+              userId: user.id,
+            },
+          },
         },
-      },
-    },
-    include: {
-      members: true,
-      groupBooks: true,
-      inviteLinks: true,
-    },
-  });
+        include: {
+          members: true,
+          groupBooks: true,
+          inviteLinks: true,
+        },
+      }),
+    { isolationLevel: "RepeatableRead" },
+  );
+
+  const groups = rawGroups
+    .map((g) => {
+      const uniqueMembers = deduplicateGroupMembers(g.members);
+      const currentMember = uniqueMembers.find((m) => m.userId === user.id);
+      return currentMember ? { ...g, uniqueMembers, currentMember } : null;
+    })
+    .filter((g): g is NonNullable<typeof g> => g !== null);
 
   if (groups.length === 1) {
     return redirect(`/groups/${groups[0].id}`);
@@ -57,8 +73,8 @@ export default async function Page() {
                 </div>
                 •
                 <div>
-                  {g.members.length}{" "}
-                  {declOfNum(g.members.length, [
+                  {g.uniqueMembers.length}{" "}
+                  {declOfNum(g.uniqueMembers.length, [
                     "участник",
                     "участника",
                     "участников",
@@ -77,16 +93,13 @@ export default async function Page() {
                     </div>
                   </>
                 )}
-                {g.members.find((m) => m.userId === user.id)?.role !==
-                  GroupMemberRole.MEMBER && (
+                {isPrivilegedGroupRole(g.currentMember.role) && (
                   <>
                     •
                     <div>
-                      {g.members.find((m) => m.userId === user.id)?.role ===
-                      GroupMemberRole.MODERATOR ? (
+                      {g.currentMember.role === GroupMemberRole.MODERATOR ? (
                         <Shield className="size-4" />
-                      ) : g.members.find((m) => m.userId === user.id)?.role ===
-                        GroupMemberRole.CREATOR ? (
+                      ) : g.currentMember.role === GroupMemberRole.CREATOR ? (
                         <Crown className="size-4" />
                       ) : null}
                     </div>

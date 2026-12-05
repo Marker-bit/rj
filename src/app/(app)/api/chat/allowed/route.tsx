@@ -5,14 +5,21 @@ import { validateRequest } from "@/lib/server-validate-request";
 export async function GET() {
   const { user } = await validateRequest();
   if (!user) {
-    return new NextResponse("Not authorized");
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { aiEnabled } = await db.user.findUniqueOrThrow({
+  const record = await db.user.findUnique({
     where: {
       id: user.id,
     },
+    select: {
+      aiEnabled: true,
+    },
   });
 
-  return NextResponse.json({ aiEnabled });
+  if (!record) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  return NextResponse.json({ aiEnabled: record.aiEnabled });
 }

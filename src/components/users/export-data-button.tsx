@@ -34,30 +34,35 @@ export default function ExportDataButton({
 
   const runAction = async () => {
     setLoading(true);
-    const res = await exportData({
-      data: items.filter((item) => item.checked).map((item) => item.value),
-      format,
-    });
-    if (res.error || !res.data) {
-      setLoading(false);
-      toast.error(`Ошибка при экспорте данных`, {
-        description: res.error || "Неизвестная ошибка",
+    try {
+      const res = await exportData({
+        data: items.filter((item) => item.checked).map((item) => item.value),
+        format,
       });
-      return;
+      if (res.error || !res.data) {
+        toast.error(`Ошибка при экспорте данных`, {
+          description: res.error || "Неизвестная ошибка",
+        });
+        return;
+      }
+      const blob = new Blob([res.data], {
+        type: format === "json" ? "application/json" : "application/x-yaml",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `export-${new Date().toISOString()}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error("Ошибка при экспорте данных", {
+        description: "Проверьте соединение и попробуйте ещё раз.",
+      });
+    } finally {
+      setLoading(false);
     }
-    const d = Buffer.from(res.data, "base64").toString("utf-8");
-    const blob = new Blob([d], {
-      type: format === "json" ? "application/json" : "application/x-yaml",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `export-${new Date().toISOString()}.${format}`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    setLoading(false);
   };
 
   return (

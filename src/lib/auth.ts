@@ -79,8 +79,8 @@ declare module "lucia" {
 
 interface DatabaseUserAttributes {
   username: string;
-  firstName: string;
-  lastName: string;
+  firstName: string | null;
+  lastName: string | null;
   active: boolean;
   avatarUrl: string;
   shareFollowers: SharePeople;

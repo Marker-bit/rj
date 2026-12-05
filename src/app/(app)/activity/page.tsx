@@ -1,4 +1,4 @@
-import type { Book, ReadEvent } from "@/generated/prisma/client";
+import type { ReadEvent } from "@/generated/prisma/client";
 import { Users } from "lucide-react";
 import Link from "next/link";
 import type { ReactElement } from "react";
@@ -11,6 +11,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
+import { clampPage } from "@/lib/clamp-page";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/require-user";
 import { publicUserSelect } from "@/lib/user-select";
@@ -24,64 +25,64 @@ export default async function Page(props: {
 }) {
   const searchParams = await props.searchParams;
   const user = await requireUser();
-  let page = searchParams?.page ? parseInt(searchParams.page as string, 10) : 1;
   const pageSize = 20;
-  if (page < 1) {
-    page = 1;
-  }
-  const fullCount = await db.readEvent.count({
-    where: {
-      book: {
-        user: {
-          follower: {
-            some: {
-              second: {
-                id: user.id,
-              },
-            },
+  const where = {
+    book: {
+      user: {
+        following: {
+          some: {
+            firstId: user.id,
           },
-          hideActivity: false,
         },
+        hideActivity: false,
       },
     },
-  });
-  const totalPages = Math.ceil(fullCount / pageSize);
-  if (page > totalPages) {
-    page = totalPages;
-  }
-  const activity =
-    page === 0
-      ? []
-      : await db.readEvent.findMany({
-          where: {
-            book: {
-              user: {
-                follower: {
-                  some: {
-                    second: {
-                      id: user.id,
-                    },
+  };
+  const { fullCount, page, activity } = await db.$transaction(
+    async (tx) => {
+      const count = await tx.readEvent.count({ where });
+      const totalPages = Math.ceil(count / pageSize);
+      const clampedPage = clampPage(searchParams?.page, totalPages);
+      const rows =
+        count === 0
+          ? []
+          : await tx.readEvent.findMany({
+              where,
+              include: {
+                book: {
+                  select: {
+                    id: true,
+                    title: true,
+                    author: true,
+                    pages: true,
+                    coverUrl: true,
+                    user: { select: publicUserSelect },
                   },
                 },
-                hideActivity: false,
               },
-            },
-          },
-          include: {
-            book: {
-              include: {
-                user: { select: publicUserSelect },
+              orderBy: {
+                readAt: "desc",
               },
-            },
-          },
-          orderBy: {
-            readAt: "desc",
-          },
-          skip: (page - 1) * pageSize,
-          take: pageSize,
-        });
+              skip: (clampedPage - 1) * pageSize,
+              take: pageSize,
+            });
+      return { fullCount: count, page: clampedPage, activity: rows };
+    },
+    { isolationLevel: "RepeatableRead" },
+  );
+  const totalPages = Math.ceil(fullCount / pageSize);
+  type ActivityEvent = ReadEvent & {
+    book: {
+      id: string;
+      title: string;
+      author: string;
+      pages: number;
+      coverUrl: string | null;
+      user: PublicUser;
+    };
+  };
   const components: ReactElement<any>[] = [];
-  let tempArray: (ReadEvent & { book: Book & { user: PublicUser } })[] = [];
+  let tempArray: ActivityEvent[] = [];
 
   activity.forEach((event, index) => {
     tempArray.push(event);
@@ -99,7 +100,7 @@ export default async function Page(props: {
     }
   });
 
-  if (page === 0) {
+  if (fullCount === 0) {
     return (
       <Empty>
         <EmptyHeader>

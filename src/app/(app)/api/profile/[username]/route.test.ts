@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   validateRequest: vi.fn(),
+  transaction: vi.fn(),
   userFindUnique: vi.fn(),
   followFindFirst: vi.fn(),
 }));
@@ -12,8 +13,7 @@ vi.mock("@/lib/server-validate-request", () => ({
 }));
 vi.mock("@/lib/db", () => ({
   db: {
-    user: { findUnique: mocks.userFindUnique },
-    follow: { findFirst: mocks.followFindFirst },
+    $transaction: mocks.transaction,
   },
 }));
 
@@ -36,6 +36,13 @@ const targetUser = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.userFindUnique.mockResolvedValue(targetUser);
+  mocks.transaction.mockImplementation(
+    async (cb: (tx: unknown) => Promise<unknown>) =>
+      cb({
+        user: { findUnique: mocks.userFindUnique },
+        follow: { findFirst: mocks.followFindFirst },
+      }),
+  );
 });
 
 describe("GET /api/profile/[username]", () => {
@@ -56,6 +63,9 @@ describe("GET /api/profile/[username]", () => {
     expect(body.following).toBe(true);
     expect(body.subscriptions).toBeNull();
     expect(body.subscribers).toBeNull();
+    expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: "RepeatableRead",
+    });
   });
 
   it("shows SUBS lists when target follows viewer", async () => {

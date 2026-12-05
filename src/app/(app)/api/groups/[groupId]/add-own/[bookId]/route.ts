@@ -1,53 +1,95 @@
 import { GroupMemberRole } from "@/generated/prisma/enums";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { authed } from "@/lib/api-route";
+import { authed, fail } from "@/lib/api-route";
+import { lockGroup } from "@/lib/group-locks";
+
+class BookAlreadyBoundError extends Error {}
 
 export const POST = authed<{ groupId: string; bookId: string }>(
   async ({ user, params }) => {
-    const book = await db.book.findUnique({
-      where: {
-        id: params.bookId,
-        userId: user.id,
-      },
-    });
+    try {
+      const outcome = await db.$transaction(async (tx) => {
+        const locked = await lockGroup(tx, params.groupId);
+        if (!locked) {
+          return { kind: "forbidden" } as const;
+        }
 
-    if (!book) return new NextResponse("Not Found", { status: 404 });
+        const book = await tx.book.findUnique({
+          where: {
+            id: params.bookId,
+            userId: user.id,
+          },
+        });
 
-    const groupMember = await db.groupMember.findFirst({
-      where: {
-        userId: user.id,
-        groupId: params.groupId,
-        role: {
-          in: [GroupMemberRole.CREATOR, GroupMemberRole.MODERATOR],
-        },
-      },
-    });
+        if (!book) {
+          return { kind: "not-found" } as const;
+        }
 
-    if (!groupMember) return new NextResponse("Forbidden", { status: 403 });
+        if (book.groupBookId) {
+          return { kind: "already-bound" } as const;
+        }
 
-    const groupBook = await db.groupBook.create({
-      data: {
-        title: book.title,
-        pages: book.pages,
-        author: book.author,
-        coverUrl: book.coverUrl,
-        description: book.description,
-        groupId: params.groupId,
-        addedById: groupMember.id,
-      },
-    });
+        const groupMember = await tx.groupMember.findFirst({
+          where: {
+            userId: user.id,
+            groupId: params.groupId,
+            role: {
+              in: [GroupMemberRole.CREATOR, GroupMemberRole.MODERATOR],
+            },
+          },
+          select: { id: true },
+        });
 
-    await db.book.update({
-      where: {
-        id: params.bookId,
-        userId: user.id,
-      },
-      data: {
-        groupBookId: groupBook.id,
-      },
-    });
+        if (!groupMember) {
+          return { kind: "forbidden" } as const;
+        }
 
-    return NextResponse.json({ success: true }, { status: 200 });
+        const groupBook = await tx.groupBook.create({
+          data: {
+            title: book.title,
+            pages: book.pages,
+            author: book.author,
+            coverUrl: book.coverUrl,
+            description: book.description,
+            groupId: params.groupId,
+            addedById: groupMember.id,
+          },
+        });
+
+        const updated = await tx.book.updateMany({
+          where: {
+            id: params.bookId,
+            userId: user.id,
+            groupBookId: null,
+          },
+          data: {
+            groupBookId: groupBook.id,
+          },
+        });
+
+        if (updated.count === 0) {
+          throw new BookAlreadyBoundError();
+        }
+
+        return { kind: "added" } as const;
+      });
+
+      switch (outcome.kind) {
+        case "not-found":
+          return fail("Книга не найдена", 404);
+        case "already-bound":
+          return fail("Эта книга уже связана с группой", 400);
+        case "forbidden":
+          return fail("Недостаточно прав", 403);
+        case "added":
+          return NextResponse.json({ success: true }, { status: 200 });
+      }
+    } catch (error) {
+      if (error instanceof BookAlreadyBoundError) {
+        return fail("Эта книга уже связана с группой", 409);
+      }
+      throw error;
+    }
   },
 );

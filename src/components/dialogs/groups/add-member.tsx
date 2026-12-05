@@ -26,12 +26,24 @@ export default function AddMember({
   const [loading, setLoading] = useState<string>();
   const friendsQuery = useQuery({
     queryKey: ["friends"],
-    queryFn: () => fetch("/api/profile/following").then((res) => res.json()),
+    enabled: open,
+    queryFn: async () => {
+      const res = await fetch("/api/profile/following");
+      if (!res.ok) {
+        throw new Error("Failed to load following");
+      }
+      const data: unknown = await res.json();
+      if (!Array.isArray(data)) {
+        throw new Error("Invalid following response");
+      }
+      return data;
+    },
   });
 
-  const candidates = (friendsQuery.data ?? []).filter(
-    ({ second: friend }: any) =>
-      group.members.every((member: any) => member.userId !== friend.id),
+  const candidates = (
+    Array.isArray(friendsQuery.data) ? friendsQuery.data : []
+  ).filter(({ second: friend }: any) =>
+    group.members.every((member: any) => member.userId !== friend.id),
   );
 
   return (

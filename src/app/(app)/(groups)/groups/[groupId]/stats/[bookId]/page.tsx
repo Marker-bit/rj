@@ -1,4 +1,3 @@
-import { GroupMemberRole } from "@/generated/prisma/enums";
 import { isBookComplete } from "@/lib/reading-events";
 import { BarChartHorizontalBig, ChevronLeft } from "lucide-react";
 import Image from "next/image";
@@ -7,6 +6,11 @@ import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { db } from "@/lib/db";
+import {
+  computeGroupBookProgress,
+  deduplicateGroupMembers,
+  isPrivilegedGroupRole,
+} from "@/lib/group-stats";
 import { isRenderableImageSrc } from "@/lib/image-url";
 import { requireUser } from "@/lib/require-user";
 import { publicUserSelect } from "@/lib/user-select";
@@ -20,43 +24,65 @@ export default async function Page(props: {
   const params = await props.params;
   const user = await requireUser();
 
-  const group = await db.group.findUnique({
-    where: { id: params.groupId, members: { some: { userId: user.id } } },
-    select: {
-      id: true,
-      members: {
-        include: {
-          user: { select: publicUserSelect },
-        },
-      },
-    },
-  });
-  if (!group) {
-    notFound();
-  }
-
-  const groupBook = await db.groupBook.findUnique({
-    where: { id: params.bookId, groupId: params.groupId },
-    include: {
-      group: true,
-      book: {
-        include: {
-          user: { select: publicUserSelect },
-          readEvents: {
-            orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }],
+  const snapshot = await db.$transaction(
+    async (tx) => {
+      const group = await tx.group.findUnique({
+        where: { id: params.groupId, members: { some: { userId: user.id } } },
+        select: {
+          id: true,
+          members: {
+            include: {
+              user: { select: publicUserSelect },
+            },
           },
         },
-      },
+      });
+      if (!group || !group.members.some((m) => m.userId === user.id)) {
+        return null;
+      }
+
+      const groupBook = await tx.groupBook.findUnique({
+        where: { id: params.bookId, groupId: params.groupId },
+        include: {
+          group: true,
+          book: {
+            include: {
+              user: { select: publicUserSelect },
+              readEvents: {
+                orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }],
+              },
+            },
+          },
+        },
+      });
+      if (!groupBook) {
+        return null;
+      }
+
+      return { group, groupBook };
     },
-  });
-  if (!groupBook) {
+    { isolationLevel: "RepeatableRead" },
+  );
+  if (!snapshot) {
     notFound();
   }
+  const { group, groupBook } = snapshot;
+
+  const uniqueMembers = deduplicateGroupMembers(group.members);
+  const memberUserIds = new Set(uniqueMembers.map((m) => m.userId));
+  const {
+    memberBooksByUserId,
+    activeMemberBooks,
+    completedCount,
+    memberCount,
+    readingPercent,
+    completedPercent,
+  } = computeGroupBookProgress(memberUserIds, groupBook.book);
 
   const ratingDict: Record<string, number | null> = {};
 
-  group.members.forEach((m) => {
-    const book = groupBook.book.find((b) => b.userId === m.userId);
+  uniqueMembers.forEach((m) => {
+    const book = memberBooksByUserId.get(m.userId);
 
     ratingDict[m.userId] =
       book === undefined
@@ -71,10 +97,14 @@ export default async function Page(props: {
   ratingKeys.sort((a, b) => (ratingDict[b] || 0) - (ratingDict[a] || 0));
 
   const rating = ratingKeys.map(
-    (key) => group.members.find((m) => m.userId === key)!,
+    (key) => uniqueMembers.find((m) => m.userId === key)!,
   );
 
-  const currentMember = group.members.find((m) => m.userId === user.id);
+  const currentMember = uniqueMembers.find((m) => m.userId === user.id);
+  if (!currentMember) {
+    notFound();
+  }
+  const isPrivileged = isPrivilegedGroupRole(currentMember.role);
 
   return (
     <div className="flex flex-col p-8 max-sm:mb-24">
@@ -123,20 +153,14 @@ export default async function Page(props: {
             </div>
             <div className="flex flex-col items-end">
               <div className="text-xl font-bold">
-                {(group.members.length === 0
-                  ? 0
-                  : (groupBook.book.length / group.members.length) * 100
-                ).toFixed(1)}
-                %
+                {readingPercent.toFixed(1)}%
               </div>
               <div className="text-sm text-muted-foreground">
-                {groupBook.book.length}/{group.members.length}
+                {activeMemberBooks.length}/{memberCount}
               </div>
             </div>
           </div>
-          <Progress
-            value={(groupBook.book.length / group.members.length) * 100}
-          />
+          <Progress value={readingPercent} />
         </div>
         <div className="mt-2 flex flex-col gap-2">
           <div className="flex justify-between">
@@ -148,36 +172,20 @@ export default async function Page(props: {
             </div>
             <div className="flex flex-col items-end">
               <div className="text-xl font-bold">
-                {(
-                  (group.members.length === 0
-                    ? 0
-                    : groupBook.book.filter((book) => isBookComplete(book))
-                        .length / group.members.length) * 100
-                ).toFixed(1)}
-                %
+                {completedPercent.toFixed(1)}%
               </div>
               <div className="text-sm text-muted-foreground">
-                {groupBook.book.filter((book) => isBookComplete(book)).length}/
-                {group.members.length}
+                {completedCount}/{memberCount}
               </div>
             </div>
           </div>
-          <Progress
-            value={
-              (groupBook.book.filter((book) => isBookComplete(book)).length /
-                group.members.length) *
-              100
-            }
-          />
+          <Progress value={completedPercent} />
         </div>
         <div className="mt-2 flex flex-col">
           {rating.map((member, i) => {
-            const rawSavedBook = groupBook.book.find(
-              (b) => b.userId === member.userId,
-            );
+            const rawSavedBook = memberBooksByUserId.get(member.userId);
             const canSeeDescription =
-              currentMember!.role !== GroupMemberRole.MEMBER ||
-              currentMember!.userId === member.userId;
+              isPrivileged || currentMember.userId === member.userId;
             const savedBook = rawSavedBook
               ? {
                   pages: rawSavedBook.pages,
@@ -192,7 +200,7 @@ export default async function Page(props: {
             return (
               <MemberInfo
                 key={member.userId}
-                currentMember={currentMember!}
+                currentMember={currentMember}
                 member={member}
                 i={i}
                 groupBook={{
@@ -201,6 +209,9 @@ export default async function Page(props: {
                 }}
                 group={{ id: group.id }}
                 pages={ratingDict[member.userId]}
+                isCompleted={
+                  rawSavedBook ? isBookComplete(rawSavedBook) : false
+                }
                 savedBook={savedBook}
               />
             );

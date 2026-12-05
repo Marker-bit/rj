@@ -15,6 +15,7 @@
     "format": "oxfmt --check",
     "format:fix": "oxfmt",
     "postinstall": "prisma generate",
+    "db:migrate": "node prisma/migrate-deploy.mjs",
     "db:push": "prisma db push"
   },
   "dependencies": {

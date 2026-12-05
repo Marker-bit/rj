@@ -43,10 +43,11 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY ./prisma ./prisma
 COPY ./prisma.config.ts ./prisma.config.ts
+COPY --chown=nextjs:nodejs ./push-and-run.sh ./push-and-run.sh
 COPY package.json pnpm-lock.yaml ./
 # Copy Prisma from the builder, not the deps stage: `prisma generate` runs
 # during the build and downloads the schema engine for this image's platform.
-# The runner needs that binary for commands like `prisma db push`.
+# The runner needs that binary for commands like `node prisma/migrate-deploy.mjs`.
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.pnpm ./node_modules/.pnpm
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@prisma ./node_modules/@prisma
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/dotenv ./node_modules/dotenv
@@ -55,7 +56,11 @@ COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.bin/prisma ./node_m
 # directory. Recreate the pnpm link so the CLI resolves its dependencies from
 # `.pnpm/prisma@.../node_modules` (including `@prisma/config`).
 RUN prisma_pkg="$(ls -d node_modules/.pnpm/prisma@*/node_modules/prisma | head -n 1)" && \
-    ln -s "${prisma_pkg#node_modules/}" node_modules/prisma
+    ln -s "${prisma_pkg#node_modules/}" node_modules/prisma && \
+    if [ ! -e node_modules/pg ]; then \
+      pg_pkg="$(ls -d node_modules/.pnpm/pg@*/node_modules/pg | head -n 1)" && \
+      ln -s "${pg_pkg#node_modules/}" node_modules/pg; \
+    fi
 
 USER nextjs
 
@@ -63,4 +68,4 @@ EXPOSE 80
 ENV PORT=80
 ENV HOSTNAME="0.0.0.0"
 
-CMD ["node", "server.js"]
+CMD ["sh", "./push-and-run.sh"]

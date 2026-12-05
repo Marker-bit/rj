@@ -135,7 +135,9 @@ export function MoreActions({
           )}
         </>
       )}
-      <BindBookModal open={bindOpen} setOpen={setBindOpen} groupBook={book} />
+      {!addedBook && bindOpen && (
+        <BindBookModal open={bindOpen} setOpen={setBindOpen} groupBook={book} />
+      )}
     </>
   );
 }

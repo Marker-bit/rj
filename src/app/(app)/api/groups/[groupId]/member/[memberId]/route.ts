@@ -2,133 +2,247 @@ import { GroupMemberRole } from "@/generated/prisma/enums";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { authed, fail } from "@/lib/api-route";
+import { lockGroup } from "@/lib/group-locks";
 
 export const PATCH = authed<{ groupId: string; memberId: string }>(
   async ({ req, user, params }) => {
-    const group = await db.group.findFirst({
-      where: {
-        id: params.groupId,
-        members: {
-          some: {
-            userId: user.id,
-            role: {
-              in: [GroupMemberRole.CREATOR, GroupMemberRole.MODERATOR],
-            },
-          },
-        },
-      },
-      include: {
-        members: true,
-      },
-    });
-
-    if (!group) {
-      return fail(
-        "Не существует группы, вы не состоите в ней или вы не создатель и не модератор",
-        404,
-      );
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return fail("Некорректный запрос", 400);
     }
 
-    const userMember = group.members.find(
-      (groupMember) => groupMember.userId === user.id,
-    );
-    const member = group.members.find(
-      (groupMember) => groupMember.id === params.memberId,
-    );
-    const body = (await req.json()) as { role: GroupMemberRole };
+    const nextRole =
+      typeof body === "object" && body !== null && "role" in body
+        ? body.role
+        : undefined;
 
-    if (userMember?.role !== GroupMemberRole.CREATOR) {
-      return fail("Вы не создатель группы", 403);
-    }
-
-    if (body.role === GroupMemberRole.CREATOR) {
+    if (nextRole === GroupMemberRole.CREATOR) {
       return fail("Нельзя назначить создателя", 400);
     }
 
-    if (!member) {
-      return fail("Не существует участника группы", 404);
+    if (
+      nextRole !== GroupMemberRole.MODERATOR &&
+      nextRole !== GroupMemberRole.MEMBER
+    ) {
+      return fail("Некорректная роль участника", 400);
     }
 
-    await db.groupMember.update({
-      where: {
-        id: params.memberId,
-      },
-      data: {
-        role: body.role,
-      },
+    const outcome = await db.$transaction(async (tx) => {
+      const locked = await lockGroup(tx, params.groupId);
+      if (!locked) {
+        return { kind: "no-group" } as const;
+      }
+
+      const group = await tx.group.findFirst({
+        where: {
+          id: params.groupId,
+          members: {
+            some: {
+              userId: user.id,
+              role: {
+                in: [GroupMemberRole.CREATOR, GroupMemberRole.MODERATOR],
+              },
+            },
+          },
+        },
+        include: {
+          members: true,
+        },
+      });
+
+      if (!group) {
+        return { kind: "no-group" } as const;
+      }
+
+      const isActorCreator = group.members.some(
+        (groupMember) =>
+          groupMember.userId === user.id &&
+          groupMember.role === GroupMemberRole.CREATOR,
+      );
+      if (!isActorCreator) {
+        return { kind: "not-creator" } as const;
+      }
+
+      const member = group.members.find(
+        (groupMember) => groupMember.id === params.memberId,
+      );
+      if (!member) {
+        return { kind: "no-member" } as const;
+      }
+
+      const isTargetCreator = group.members.some(
+        (groupMember) =>
+          groupMember.userId === member.userId &&
+          groupMember.role === GroupMemberRole.CREATOR,
+      );
+      if (isTargetCreator) {
+        return { kind: "target-creator" } as const;
+      }
+
+      await tx.groupMember.updateMany({
+        where: {
+          groupId: params.groupId,
+          userId: member.userId,
+        },
+        data: {
+          role: nextRole,
+        },
+      });
+
+      return { kind: "updated" } as const;
     });
 
-    return NextResponse.json({
-      message: "Роль участника успешно изменена",
-    });
+    switch (outcome.kind) {
+      case "no-group":
+        return fail(
+          "Не существует группы, вы не состоите в ней или вы не создатель и не модератор",
+          404,
+        );
+      case "not-creator":
+        return fail("Вы не создатель группы", 403);
+      case "no-member":
+        return fail("Не существует участника группы", 404);
+      case "target-creator":
+        return fail("Нельзя изменить роль создателя", 400);
+      case "updated":
+        return NextResponse.json({
+          message: "Роль участника успешно изменена",
+        });
+    }
   },
 );
 
 export const DELETE = authed<{ groupId: string; memberId: string }>(
   async ({ user, params }) => {
-    const group = await db.group.findFirst({
-      where: {
-        id: params.groupId,
-        members: {
-          some: {
-            userId: user.id,
-            role: {
-              in: [GroupMemberRole.CREATOR, GroupMemberRole.MODERATOR],
+    const outcome = await db.$transaction(async (tx) => {
+      const locked = await lockGroup(tx, params.groupId);
+      if (!locked) {
+        return { kind: "no-group" } as const;
+      }
+
+      const group = await tx.group.findFirst({
+        where: {
+          id: params.groupId,
+          members: {
+            some: {
+              userId: user.id,
+              role: {
+                in: [GroupMemberRole.CREATOR, GroupMemberRole.MODERATOR],
+              },
             },
           },
         },
-      },
-      include: {
-        members: true,
-      },
-    });
+        include: {
+          members: true,
+        },
+      });
 
-    if (!group) {
-      return fail(
-        "Не существует группы, вы не состоите в ней или вы не создатель и не модератор",
-        404,
+      if (!group) {
+        return { kind: "no-group" } as const;
+      }
+
+      const actorMembers = group.members.filter(
+        (groupMember) => groupMember.userId === user.id,
       );
-    }
+      const actorRole = actorMembers.some(
+        (m) => m.role === GroupMemberRole.CREATOR,
+      )
+        ? GroupMemberRole.CREATOR
+        : actorMembers.some((m) => m.role === GroupMemberRole.MODERATOR)
+          ? GroupMemberRole.MODERATOR
+          : GroupMemberRole.MEMBER;
 
-    const userMember = group.members.find(
-      (groupMember) => groupMember.userId === user.id,
-    );
-    const member = group.members.find(
-      (groupMember) => groupMember.id === params.memberId,
-    );
+      if (actorRole === GroupMemberRole.MEMBER) {
+        return { kind: "no-group" } as const;
+      }
 
-    if (!member) {
-      return fail("Не существует участника группы", 404);
-    }
+      const member = group.members.find(
+        (groupMember) => groupMember.id === params.memberId,
+      );
+      if (!member) {
+        return { kind: "no-member" } as const;
+      }
 
-    if (
-      userMember?.role === GroupMemberRole.MODERATOR &&
-      member?.role === GroupMemberRole.MODERATOR
-    ) {
-      return fail("Модератор не может исключить модератора", 400);
-    } else if (
-      userMember?.role === GroupMemberRole.CREATOR &&
-      member?.role === GroupMemberRole.CREATOR
-    ) {
-      return fail("Создатель не может исключить создателя", 400);
-    } else if (
-      userMember?.role === GroupMemberRole.MODERATOR &&
-      member?.role === GroupMemberRole.CREATOR
-    ) {
-      return fail("Модератор не может исключить создателя", 400);
-    }
+      const targetMembers = group.members.filter(
+        (groupMember) => groupMember.userId === member.userId,
+      );
+      const targetRole = targetMembers.some(
+        (m) => m.role === GroupMemberRole.CREATOR,
+      )
+        ? GroupMemberRole.CREATOR
+        : targetMembers.some((m) => m.role === GroupMemberRole.MODERATOR)
+          ? GroupMemberRole.MODERATOR
+          : GroupMemberRole.MEMBER;
 
-    const memberRemoved = await db.$transaction(async (tx) => {
+      if (
+        actorRole === GroupMemberRole.MODERATOR &&
+        targetRole === GroupMemberRole.MODERATOR
+      ) {
+        return {
+          kind: "forbidden-target",
+          message: "Модератор не может исключить модератора",
+        } as const;
+      }
+      if (
+        actorRole === GroupMemberRole.CREATOR &&
+        targetRole === GroupMemberRole.CREATOR
+      ) {
+        return {
+          kind: "forbidden-target",
+          message: "Создатель не может исключить создателя",
+        } as const;
+      }
+      if (
+        actorRole === GroupMemberRole.MODERATOR &&
+        targetRole === GroupMemberRole.CREATOR
+      ) {
+        return {
+          kind: "forbidden-target",
+          message: "Модератор не может исключить создателя",
+        } as const;
+      }
+
+      const creator = group.members.find(
+        (m) => m.role === GroupMemberRole.CREATOR,
+      );
+      const targetMemberIds = targetMembers.map((m) => m.id);
+
+      if (creator && !targetMemberIds.includes(creator.id)) {
+        await tx.groupBook.updateMany({
+          where: {
+            groupId: params.groupId,
+            addedById: { in: targetMemberIds },
+          },
+          data: {
+            addedById: creator.id,
+          },
+        });
+      }
+
       const { count } = await tx.groupMember.deleteMany({
         where: {
-          id: params.memberId,
+          userId: member.userId,
           groupId: params.groupId,
         },
       });
 
       if (count === 0) {
-        return false;
+        return { kind: "no-member" } as const;
       }
+
+      await tx.book.updateMany({
+        where: {
+          userId: member.userId,
+          groupBook: {
+            groupId: params.groupId,
+          },
+        },
+        data: {
+          groupBookId: null,
+        },
+      });
 
       await tx.group.update({
         where: {
@@ -143,13 +257,24 @@ export const DELETE = authed<{ groupId: string; memberId: string }>(
         },
       });
 
-      return true;
+      return { kind: "removed" } as const;
     });
 
-    if (!memberRemoved) {
-      return fail("Не существует участника группы", 404);
+    switch (outcome.kind) {
+      case "no-group":
+        return fail(
+          "Не существует группы, вы не состоите в ней или вы не создатель и не модератор",
+          404,
+        );
+      case "no-member":
+        return fail("Не существует участника группы", 404);
+      case "forbidden-target":
+        return fail(outcome.message, 400);
+      case "removed":
+        return NextResponse.json(
+          { message: "Участник исключен" },
+          { status: 200 },
+        );
     }
-
-    return NextResponse.json({ message: "Участник исключен" }, { status: 200 });
   },
 );

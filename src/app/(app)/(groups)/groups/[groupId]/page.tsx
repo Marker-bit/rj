@@ -16,6 +16,10 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { db } from "@/lib/db";
 import { serializeGroupBookForClient } from "@/lib/group-locks";
+import {
+  computeGroupOverviewCounts,
+  isPrivilegedGroupRole,
+} from "@/lib/group-stats";
 import { requireUser } from "@/lib/require-user";
 import { publicUserSelect } from "@/lib/user-select";
 import { declOfNum } from "@/lib/utils";
@@ -34,53 +38,79 @@ export default async function Page(props: {
 }) {
   const params = await props.params;
   const user = await requireUser();
-  const group = await db.group.findUnique({
-    where: { id: params.groupId, members: { some: { userId: user.id } } },
-    include: {
-      groupBooks: {
-        orderBy: [{ title: "asc" }, { id: "asc" }],
+  const snapshot = await db.$transaction(
+    async (tx) => {
+      const group = await tx.group.findUnique({
+        where: { id: params.groupId, members: { some: { userId: user.id } } },
         include: {
-          group: true,
-          book: {
-            select: {
-              id: true,
-              userId: true,
-              title: true,
-              pages: true,
-              readEvents: {
-                orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }],
-                select: {
-                  pagesRead: true,
-                },
-              },
-            },
-          },
-        },
-      },
-      members: {
-        include: {
-          user: {
-            select: {
-              ...publicUserSelect,
-              books: {
-                where: {
-                  groupBook: {
-                    groupId: params.groupId,
-                  },
-                },
+          groupBooks: {
+            orderBy: [{ title: "asc" }, { id: "asc" }],
+            include: {
+              group: true,
+              book: {
                 select: {
                   id: true,
+                  userId: true,
+                  title: true,
+                  pages: true,
+                  readEvents: {
+                    orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }],
+                    select: {
+                      pagesRead: true,
+                    },
+                  },
                 },
               },
             },
           },
+          members: {
+            include: {
+              user: {
+                select: {
+                  ...publicUserSelect,
+                  books: {
+                    where: {
+                      groupBook: {
+                        groupId: params.groupId,
+                      },
+                    },
+                    select: {
+                      id: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          suggestions: true,
+          inviteLinks: true,
         },
-      },
-      suggestions: true,
-      inviteLinks: true,
+      });
+      if (!group || !group.members.some((m) => m.userId === user.id)) {
+        return null;
+      }
+
+      const allGroups = await tx.group.findMany({
+        where: { members: { some: { userId: user.id } } },
+      });
+      const myBooksFromGroup = await tx.book.findMany({
+        where: {
+          userId: user.id,
+          groupBook: {
+            groupId: group.id,
+          },
+        },
+        include: {
+          readEvents: {
+            orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }],
+          },
+        },
+      });
+      return { group, allGroups, myBooksFromGroup };
     },
-  });
-  if (!group) {
+    { isolationLevel: "RepeatableRead" },
+  );
+  if (!snapshot) {
     return (
       <div className="flex flex-col items-center gap-3 p-4">
         <p className="text-6xl font-black">404</p>
@@ -91,31 +121,34 @@ export default async function Page(props: {
       </div>
     );
   }
-  const allGroups = await db.group.findMany({
-    where: { members: { some: { userId: user.id } } },
-  });
-  const myBooksFromGroup = await db.book.findMany({
-    where: {
-      userId: user?.id,
-      groupBook: {
-        groupId: group.id,
-      },
-    },
-    include: {
-      readEvents: {
-        orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }],
-      },
-    },
-  });
+  const { group, allGroups, myBooksFromGroup } = snapshot;
 
-  const isMember = group.members.some(
-    (m) => m.userId === user?.id && m.role === GroupMemberRole.MEMBER,
-  );
+  const {
+    uniqueMembers,
+    memberUserIds,
+    memberCount,
+    groupBooksForMembers,
+    activeMembers,
+    activeBooks,
+  } = computeGroupOverviewCounts(group.members, group.groupBooks);
 
-  const activeMembers = group.members.filter((m) => m.user.books.length > 0);
+  const currentMember = uniqueMembers.find((m) => m.userId === user.id);
+  if (!currentMember) {
+    return (
+      <div className="flex flex-col items-center gap-3 p-4">
+        <p className="text-6xl font-black">404</p>
+        <p>Группа не найдена, или вы не состоите в ней.</p>
+        <Button asChild>
+          <Link href="/groups">К группам</Link>
+        </Button>
+      </div>
+    );
+  }
 
-  const activeBooks = group.groupBooks.filter(
-    (b) => b.book.length === group.members.length,
+  const isPrivileged = isPrivilegedGroupRole(currentMember.role);
+  const isMember = !isPrivileged;
+  const currentUserMemberIds = new Set(
+    group.members.filter((m) => m.userId === user.id).map((m) => m.id),
   );
 
   const stats = [
@@ -123,7 +156,7 @@ export default async function Page(props: {
       title: "Активных пользователей",
       description: "Участников, добавивших себе книги",
       value: activeMembers.length,
-      max: group.members.length,
+      max: memberCount,
     },
     {
       title: "Активных книг",
@@ -133,11 +166,11 @@ export default async function Page(props: {
     },
   ];
 
-  const allBooks = group.groupBooks.flatMap((b) => b.book);
+  const allBooks = groupBooksForMembers.flatMap((b) => b.book);
 
   const ratingDict: { [key: string]: number } = {};
 
-  group.members.forEach((m) => {
+  uniqueMembers.forEach((m) => {
     ratingDict[m.user.id] = allBooks
       .filter((b) => b.userId === m.user.id)
       .map((book) => book.readEvents[0]?.pagesRead || 0)
@@ -149,19 +182,16 @@ export default async function Page(props: {
   ratingKeys.sort((a, b) => ratingDict[b] - ratingDict[a]);
 
   const rating = ratingKeys.map(
-    (key) => group.members.find((m) => m.user.id === key)!,
+    (key) => uniqueMembers.find((m) => m.user.id === key)!,
   );
 
-  const currentMember = group.members.find((m) => m.userId === user?.id);
+  const visibleSuggestions = isPrivileged
+    ? group.suggestions
+    : group.suggestions.filter((s) => currentUserMemberIds.has(s.memberId));
 
-  const visibleSuggestions = isMember
-    ? group.suggestions.filter((s) => s.memberId === currentMember?.id)
-    : group.suggestions;
-
-  const clientMembers = group.members.map(
+  const clientMembers = uniqueMembers.map(
     ({ user: _user, ...member }) => member,
   );
-  const memberUserIds = new Set(group.members.map((m) => m.userId));
   const clientGroupBooks = group.groupBooks.map((groupBook) =>
     serializeGroupBookForClient(groupBook, user.id, memberUserIds),
   );
@@ -182,12 +212,8 @@ export default async function Page(props: {
             </div>
             •
             <div>
-              {group.members.length}{" "}
-              {declOfNum(group.members.length, [
-                "участник",
-                "участника",
-                "участников",
-              ])}
+              {memberCount}{" "}
+              {declOfNum(memberCount, ["участник", "участника", "участников"])}
             </div>
             •
             <div>
@@ -217,8 +243,9 @@ export default async function Page(props: {
           ) : (
             <LeaveGroupButton groupId={group.id} />
           )}
-          {group.members.find((m) => m.userId === user.id)?.role ===
-            GroupMemberRole.CREATOR && <DeleteGroupButton groupId={group.id} />}
+          {currentMember?.role === GroupMemberRole.CREATOR && (
+            <DeleteGroupButton groupId={group.id} />
+          )}
           {allGroups.length === 1 && <AddGroupButton />}
         </div>
       </div>
@@ -238,7 +265,7 @@ export default async function Page(props: {
             <Users className="size-4" />
             <div>Участники</div>
             <div className="ml-auto flex items-center gap-2">
-              {!isMember && (
+              {isPrivileged && (
                 <>
                   <AddMemberButton
                     group={{
@@ -262,7 +289,7 @@ export default async function Page(props: {
             </div>
           </div>
           <ScrollArea className="h-[40vh]">
-            {group.members.map((member) => (
+            {uniqueMembers.map((member) => (
               <div
                 className="mt-2 flex items-center gap-2 rounded-xl p-2 transition-all"
                 key={member.id}
@@ -342,7 +369,13 @@ export default async function Page(props: {
                   </div>
                 </div>
               </div>
-              <Progress value={(stat.value / stat.max) * 100} />
+              <Progress
+                value={
+                  stat.max === 0
+                    ? 0
+                    : Math.min(100, (stat.value / stat.max) * 100)
+                }
+              />
             </div>
           ))}
         </div>

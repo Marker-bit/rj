@@ -28,13 +28,27 @@ export default function BindBookModal({
   const [sort] = useBookOrder();
 
   useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
     const updateBooks = async () => {
-      const availableBooks = await getBooks();
-      setBooks(availableBooks);
+      try {
+        const availableBooks = await getBooks();
+        if (!cancelled) {
+          setBooks(availableBooks.filter((book) => !book.groupBookId));
+        }
+      } catch {
+        if (!cancelled) {
+          setBooks([]);
+          toast.error("Не удалось загрузить книги");
+        }
+      }
     };
 
-    updateBooks();
-  }, []);
+    void updateBooks();
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   const bindBook = async (bookId: string) => {
     if (loading) return;

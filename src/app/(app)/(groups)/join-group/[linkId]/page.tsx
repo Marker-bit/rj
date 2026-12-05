@@ -29,35 +29,39 @@ export default async function Page(props: {
     `/join-group/${encodeURIComponent(params.linkId)}${search ? `?${search}` : ""}`,
   );
 
-  const link = await db.groupInviteLink.findUnique({
-    where: {
-      id: params.linkId,
-    },
-    include: {
-      group: {
+  const link = await db.$transaction(
+    async (tx) =>
+      tx.groupInviteLink.findUnique({
+        where: {
+          id: params.linkId,
+        },
         include: {
-          members: {
-            select: {
-              userId: true,
+          group: {
+            include: {
+              members: {
+                select: {
+                  userId: true,
+                },
+              },
+              blockedUsers: {
+                where: {
+                  id: user.id,
+                },
+                select: {
+                  id: true,
+                },
+              },
             },
           },
-          blockedUsers: {
-            where: {
-              id: user.id,
-            },
-            select: {
-              id: true,
+          createdBy: {
+            include: {
+              user: { select: publicUserSelect },
             },
           },
         },
-      },
-      createdBy: {
-        include: {
-          user: { select: publicUserSelect },
-        },
-      },
-    },
-  });
+      }),
+    { isolationLevel: "RepeatableRead" },
+  );
 
   if (!link) {
     return (

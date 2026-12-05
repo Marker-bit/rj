@@ -1,18 +1,26 @@
 import { reachedPageCount } from "@/lib/reading-events";
-import type { Book, ReadEvent } from "@/generated/prisma/client";
+import type { ReadEvent } from "@/generated/prisma/client";
 import { BookCheck, BookOpen } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import type { PublicUser } from "@/lib/user-types";
 import { dateToString } from "@/lib/date";
+import { isRenderableImageSrc } from "@/lib/image-url";
 import { cn, declOfNum } from "@/lib/utils";
 
-export default function Event({
-  event,
-}: {
-  event: ReadEvent & { book: Book & { user: PublicUser } };
-}) {
+export type ActivityEvent = ReadEvent & {
+  book: {
+    id: string;
+    title: string;
+    author: string;
+    pages: number;
+    coverUrl: string | null;
+    user: PublicUser;
+  };
+};
+
+export default function Event({ event }: { event: ActivityEvent }) {
   const book = event.book;
   const user = book.user;
 
@@ -39,7 +47,7 @@ export default function Event({
         </div>
       </Link>
       <div className="flex gap-2">
-        {book.coverUrl && (
+        {book.coverUrl && isRenderableImageSrc(book.coverUrl) && (
           <Image
             src={book.coverUrl}
             alt={`Обложка книги «${book.title}»`}

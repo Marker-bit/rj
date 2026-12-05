@@ -80,17 +80,27 @@ export function MemberActions({
     }
   };
 
+  const canKick =
+    (role === GroupMemberRole.CREATOR &&
+      member.role !== GroupMemberRole.CREATOR) ||
+    (role === GroupMemberRole.MODERATOR &&
+      member.role === GroupMemberRole.MEMBER);
+  const canChangeRole =
+    role === GroupMemberRole.CREATOR && member.role !== GroupMemberRole.CREATOR;
+
   return (
     <>
-      <ConfirmDialog
-        open={kickOpen}
-        onOpenChange={setKickOpen}
-        title="Исключить участника"
-        description={`Вы уверены, что хотите исключить участника @${member.user.username}?`}
-        confirmLabel="Исключить"
-        icon={<UserX className="size-4" />}
-        onConfirm={kickMember}
-      />
+      {canKick && (
+        <ConfirmDialog
+          open={kickOpen}
+          onOpenChange={setKickOpen}
+          title="Исключить участника"
+          description={`Вы уверены, что хотите исключить участника @${member.user.username}?`}
+          confirmLabel="Исключить"
+          icon={<UserX className="size-4" />}
+          onConfirm={kickMember}
+        />
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
@@ -110,34 +120,32 @@ export function MemberActions({
               Статистика
             </DropdownMenuItem>
           </Link>
-          {role !== GroupMemberRole.MEMBER && (
-            <>
-              <DropdownMenuItem
-                className="flex items-center gap-2"
-                onClick={() => setKickOpen(true)}
-              >
-                <UserX className="size-4" />
-                Исключить
-              </DropdownMenuItem>
-              {member.role === GroupMemberRole.MODERATOR && (
-                <DropdownMenuItem
-                  className="flex items-center gap-2"
-                  onClick={() => changeRole(GroupMemberRole.MEMBER)}
-                >
-                  <ShieldMinus className="size-4" />
-                  Понизить
-                </DropdownMenuItem>
-              )}
-              {member.role === GroupMemberRole.MEMBER && (
-                <DropdownMenuItem
-                  className="flex items-center gap-2"
-                  onClick={() => changeRole(GroupMemberRole.MODERATOR)}
-                >
-                  <ShieldPlus className="size-4" />
-                  Повысить
-                </DropdownMenuItem>
-              )}
-            </>
+          {canKick && (
+            <DropdownMenuItem
+              className="flex items-center gap-2"
+              onClick={() => setKickOpen(true)}
+            >
+              <UserX className="size-4" />
+              Исключить
+            </DropdownMenuItem>
+          )}
+          {canChangeRole && member.role === GroupMemberRole.MODERATOR && (
+            <DropdownMenuItem
+              className="flex items-center gap-2"
+              onClick={() => changeRole(GroupMemberRole.MEMBER)}
+            >
+              <ShieldMinus className="size-4" />
+              Понизить
+            </DropdownMenuItem>
+          )}
+          {canChangeRole && member.role === GroupMemberRole.MEMBER && (
+            <DropdownMenuItem
+              className="flex items-center gap-2"
+              onClick={() => changeRole(GroupMemberRole.MODERATOR)}
+            >
+              <ShieldPlus className="size-4" />
+              Повысить
+            </DropdownMenuItem>
           )}
         </DropdownMenuContent>
       </DropdownMenu>

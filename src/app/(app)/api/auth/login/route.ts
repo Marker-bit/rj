@@ -111,15 +111,24 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(_request: NextRequest) {
   const { session } = await validateRequest();
+  const sessionCookie = lucia.createBlankSessionCookie();
+
   if (!session) {
-    return NextResponse.json({
-      error: "Unauthorized",
-    });
+    (await cookies()).set(
+      sessionCookie.name,
+      sessionCookie.value,
+      sessionCookie.attributes,
+    );
+    return NextResponse.json(
+      {
+        error: "Unauthorized",
+      },
+      { status: 401 },
+    );
   }
 
   await lucia.invalidateSession(session.id);
 
-  const sessionCookie = lucia.createBlankSessionCookie();
   (await cookies()).set(
     sessionCookie.name,
     sessionCookie.value,

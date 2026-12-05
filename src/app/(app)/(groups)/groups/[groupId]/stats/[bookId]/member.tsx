@@ -20,6 +20,7 @@ export function MemberInfo({
   savedBook,
   groupBook,
   pages,
+  isCompleted,
   currentMember,
 }: {
   member: GroupMember & {
@@ -38,6 +39,7 @@ export function MemberInfo({
     description: string;
   };
   pages: number | null;
+  isCompleted: boolean;
 }) {
   return (
     <div className="flex items-center gap-2 rounded-md p-2 transition-all">
@@ -80,7 +82,7 @@ export function MemberInfo({
             </TooltipTrigger>
             <TooltipContent>Человек не добавил себе эту книгу</TooltipContent>
           </Tooltip>
-        ) : pages === groupBook.pages ? (
+        ) : isCompleted ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <Check className="size-4 text-green-500" />
@@ -88,7 +90,7 @@ export function MemberInfo({
             <TooltipContent>Книга полностью прочитана</TooltipContent>
           </Tooltip>
         ) : (
-          pages < groupBook.pages && pages
+          pages
         )}
         <Link
           key={member.userId}
