@@ -10,31 +10,74 @@ export async function GET(
 ) {
   const params = await props.params;
   const { user: currentUser } = await validateRequest();
-  const user = await db.user.findUnique({
-    where: {
-      username: params.username,
-    },
-    select: {
-      ...publicUserSelect,
-      shareSubscriptions: true,
-      shareFollowers: true,
-      shareStats: true,
-      follower: {
-        select: {
-          second: { select: publicUserSelect },
-        },
-      },
-      following: {
-        select: {
-          first: { select: publicUserSelect },
-        },
-      },
-    },
-  });
 
-  if (!user) {
+  const snapshot = await db.$transaction(
+    async (tx) => {
+      const user = await tx.user.findUnique({
+        where: {
+          username: params.username,
+        },
+        select: {
+          ...publicUserSelect,
+          shareSubscriptions: true,
+          shareFollowers: true,
+          shareStats: true,
+          follower: {
+            select: {
+              second: { select: publicUserSelect },
+            },
+          },
+          following: {
+            select: {
+              first: { select: publicUserSelect },
+            },
+          },
+        },
+      });
+
+      if (!user) {
+        return null;
+      }
+
+      if (!currentUser) {
+        return {
+          user,
+          isSelf: false,
+          subscriptionToViewer: null,
+          viewerSubscription: null,
+        };
+      }
+
+      const isSelf = currentUser.id === user.id;
+      const [subscriptionToViewer, viewerSubscription] = isSelf
+        ? [null, null]
+        : await Promise.all([
+            tx.follow.findFirst({
+              where: {
+                firstId: user.id,
+                secondId: currentUser.id,
+              },
+              select: { id: true },
+            }),
+            tx.follow.findFirst({
+              where: {
+                firstId: currentUser.id,
+                secondId: user.id,
+              },
+              select: { id: true },
+            }),
+          ]);
+
+      return { user, isSelf, subscriptionToViewer, viewerSubscription };
+    },
+    { isolationLevel: "RepeatableRead" },
+  );
+
+  if (!snapshot) {
     return new NextResponse("Not Found", { status: 404 });
   }
+
+  const { user, isSelf, subscriptionToViewer, viewerSubscription } = snapshot;
 
   if (!currentUser) {
     return NextResponse.json({
@@ -47,26 +90,6 @@ export async function GET(
       following: false,
     });
   }
-
-  const isSelf = currentUser.id === user.id;
-  const [subscriptionToViewer, viewerSubscription] = isSelf
-    ? [null, null]
-    : await Promise.all([
-        db.follow.findFirst({
-          where: {
-            firstId: user.id,
-            secondId: currentUser.id,
-          },
-          select: { id: true },
-        }),
-        db.follow.findFirst({
-          where: {
-            firstId: currentUser.id,
-            secondId: user.id,
-          },
-          select: { id: true },
-        }),
-      ]);
 
   const canSee = (setting: SharePeople) =>
     isSelf ||

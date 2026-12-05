@@ -8,7 +8,11 @@ import { SharePeople } from "@/generated/prisma/enums";
 import { db } from "@/lib/db";
 import { validateRequest } from "@/lib/server-validate-request";
 import { publicUserSelect } from "@/lib/user-select";
-import { ProfileSections, type ProfileSearchParams } from "../profile-sections";
+import {
+  loadProfileSectionData,
+  ProfileSections,
+  type ProfileSearchParams,
+} from "../profile-sections";
 import FollowButton from "./follow-button";
 
 type Props = {
@@ -39,45 +43,91 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 }
 
 export default async function Page({ params, searchParams }: Props) {
-  const { username } = await params;
-  const { user: currentUser } = await validateRequest();
-  const user = await db.user.findFirst({
-    where: {
-      username: {
-        equals: username,
-      },
-    },
-    select: {
-      ...publicUserSelect,
-      shareSubscriptions: true,
-      shareFollowers: true,
-      shareStats: true,
-      _count: { select: { follower: true, following: true } },
-    },
-  });
-  if (!user) notFound();
-  const { _count: counts } = user;
-  if (currentUser?.id === user.id) redirect("/profile");
+  const [{ username }, resolvedSearchParams, { user: currentUser }] =
+    await Promise.all([params, searchParams, validateRequest()]);
 
-  const [subscriptionToViewer, viewerSubscription] = currentUser
-    ? await Promise.all([
-        db.follow.findFirst({
-          where: { firstId: user.id, secondId: currentUser.id },
-          select: { id: true },
-        }),
-        db.follow.findFirst({
-          where: { firstId: currentUser.id, secondId: user.id },
-          select: { id: true },
-        }),
-      ])
-    : [null, null];
-  const canSee = (setting: SharePeople) =>
-    setting === SharePeople.ALL ||
-    (setting === SharePeople.SUBS && subscriptionToViewer !== null);
+  const snapshot = await db.$transaction(
+    async (tx) => {
+      const user = await tx.user.findFirst({
+        where: {
+          username: {
+            equals: username,
+          },
+        },
+        select: {
+          ...publicUserSelect,
+          shareSubscriptions: true,
+          shareFollowers: true,
+          shareStats: true,
+          _count: { select: { follower: true, following: true } },
+        },
+      });
+      if (!user) {
+        return { kind: "not-found" } as const;
+      }
+      if (currentUser?.id === user.id) {
+        return { kind: "self" } as const;
+      }
 
-  const canSeeStats = canSee(user.shareStats);
-  const canSeeSubscriptions = canSee(user.shareSubscriptions);
-  const canSeeFollowers = canSee(user.shareFollowers);
+      const [subscriptionToViewer, viewerSubscription] = currentUser
+        ? await Promise.all([
+            tx.follow.findFirst({
+              where: { firstId: user.id, secondId: currentUser.id },
+              select: { id: true },
+            }),
+            tx.follow.findFirst({
+              where: { firstId: currentUser.id, secondId: user.id },
+              select: { id: true },
+            }),
+          ])
+        : [null, null];
+
+      const canSee = (setting: SharePeople) =>
+        setting === SharePeople.ALL ||
+        (setting === SharePeople.SUBS && subscriptionToViewer !== null);
+
+      const canSeeStats = canSee(user.shareStats);
+      const canSeeSubscriptions = canSee(user.shareSubscriptions);
+      const canSeeFollowers = canSee(user.shareFollowers);
+      const { _count: counts } = user;
+      const subscriptionCount = canSeeSubscriptions
+        ? counts.follower
+        : undefined;
+      const followerCount = canSeeFollowers ? counts.following : undefined;
+
+      const sectionData = await loadProfileSectionData(tx, {
+        userId: user.id,
+        searchParams: resolvedSearchParams,
+        canSeeStats,
+        subscriptionCount,
+        followerCount,
+      });
+
+      return {
+        kind: "ok",
+        user,
+        viewerSubscription,
+        canSeeStats,
+        subscriptionCount,
+        followerCount,
+        sectionData,
+      } as const;
+    },
+    { isolationLevel: "RepeatableRead" },
+  );
+
+  if (snapshot.kind === "not-found") notFound();
+  if (snapshot.kind === "self") redirect("/profile");
+
+  const {
+    user,
+    viewerSubscription,
+    canSeeStats,
+    subscriptionCount,
+    followerCount,
+    sectionData,
+  } = snapshot;
+
   return (
     <div className="mx-auto mb-[15vh] grid max-w-6xl gap-6 px-3 pt-4 sm:px-6 lg:grid-cols-[minmax(240px,320px)_1fr] lg:items-start lg:pt-10">
       <Card className="flex-row items-center gap-4 px-5 sm:px-6 lg:flex-col lg:items-start">
@@ -114,8 +164,9 @@ export default async function Page({ params, searchParams }: Props) {
         basePath={`/profile/${encodeURIComponent(user.username)}`}
         searchParams={searchParams}
         canSeeStats={canSeeStats}
-        subscriptionCount={canSeeSubscriptions ? counts.follower : undefined}
-        followerCount={canSeeFollowers ? counts.following : undefined}
+        subscriptionCount={subscriptionCount}
+        followerCount={followerCount}
+        prefetchedData={sectionData}
       />
     </div>
   );

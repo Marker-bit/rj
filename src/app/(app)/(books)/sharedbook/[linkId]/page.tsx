@@ -17,13 +17,17 @@ export default async function Page(props: {
 }) {
   const params = await props.params;
   const { user } = await validateRequest();
-  const book = await db.book.findFirst({
-    where: { links: { some: { id: params.linkId } } },
-    include: {
-      readEvents: { orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }] },
-      user: { select: publicUserSelect },
-    },
-  });
+  const book = await db.$transaction(
+    async (tx) =>
+      tx.book.findFirst({
+        where: { links: { some: { id: params.linkId } } },
+        include: {
+          readEvents: { orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }] },
+          user: { select: publicUserSelect },
+        },
+      }),
+    { isolationLevel: "RepeatableRead" },
+  );
   if (!book) {
     notFound();
   }

@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   fetchBooks: vi.fn(),
   readEventFindMany: vi.fn(),
   groupFindMany: vi.fn(),
+  transaction: vi.fn(),
 }));
 
 vi.mock("../server-validate-request", () => ({
@@ -24,6 +25,7 @@ vi.mock("../db", () => ({
     },
     readEvent: { findMany: mocks.readEventFindMany },
     group: { findMany: mocks.groupFindMany },
+    $transaction: mocks.transaction,
   },
 }));
 
@@ -32,6 +34,12 @@ import { exportData } from "./export";
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.validateRequest.mockResolvedValue({ user: { id: "u1" } });
+  mocks.transaction.mockImplementation(
+    async (cb: (tx: unknown) => Promise<unknown>) =>
+      cb({
+        group: { findMany: mocks.groupFindMany },
+      }),
+  );
 });
 
 describe("exportData", () => {
@@ -80,5 +88,23 @@ describe("exportData", () => {
 
     expect(res.error).toContain("48");
     expect(res.data).toBeUndefined();
+  });
+
+  it("reads exported groups and rosters in a RepeatableRead snapshot", async () => {
+    mocks.userFindUnique.mockResolvedValue({ lastExport: null });
+    mocks.groupFindMany.mockResolvedValue([
+      { id: "g1", title: "Club", members: [{ userId: "u1" }] },
+    ]);
+    mocks.userUpdateMany.mockResolvedValue({ count: 1 });
+
+    const res = await exportData({ data: ["groups"], format: "json" });
+
+    expect(res.error).toBeUndefined();
+    expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: "RepeatableRead",
+    });
+    expect(JSON.parse(res.data!)).toEqual({
+      groups: [{ id: "g1", title: "Club", members: [{ userId: "u1" }] }],
+    });
   });
 });

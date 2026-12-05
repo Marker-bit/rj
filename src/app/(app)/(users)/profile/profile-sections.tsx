@@ -5,6 +5,7 @@ import { Stats } from "@/components/users/stats";
 import { isBookComplete } from "@/lib/reading-events";
 import { db } from "@/lib/db";
 import { publicUserSelect } from "@/lib/user-select";
+import type { PublicUser } from "@/lib/user-types";
 
 const PEOPLE_PER_PAGE = 8;
 
@@ -13,22 +14,36 @@ export type ProfileSearchParams = Promise<{
   page?: string | string[];
 }>;
 
-export async function ProfileSections({
-  userId,
-  basePath,
-  searchParams,
-  canSeeStats,
-  subscriptionCount,
-  followerCount,
-}: {
-  userId: string;
-  basePath: string;
-  searchParams: ProfileSearchParams;
-  canSeeStats: boolean;
-  subscriptionCount?: number;
-  followerCount?: number;
-}) {
-  const { view, page } = await searchParams;
+export type ResolvedProfileSearchParams = Awaited<ProfileSearchParams>;
+
+type ProfileQueryClient = Pick<typeof db, "follow" | "readEvent" | "book">;
+
+export type ProfileSectionData = {
+  peopleView: "subscriptions" | "followers" | null;
+  currentPage: number;
+  totalPages: number;
+  people: PublicUser[];
+  events: { readAt: Date; bookId: string; pagesRead: number }[];
+  booksRead: number;
+};
+
+export async function loadProfileSectionData(
+  client: ProfileQueryClient,
+  {
+    userId,
+    searchParams,
+    canSeeStats,
+    subscriptionCount,
+    followerCount,
+  }: {
+    userId: string;
+    searchParams: ResolvedProfileSearchParams;
+    canSeeStats: boolean;
+    subscriptionCount?: number;
+    followerCount?: number;
+  },
+): Promise<ProfileSectionData> {
+  const { view, page } = searchParams;
   const canSeeSubscriptions = subscriptionCount !== undefined;
   const canSeeFollowers = followerCount !== undefined;
   const subscriptions = view === "subscriptions" && canSeeSubscriptions;
@@ -38,8 +53,6 @@ export async function ProfileSections({
     : followers
       ? "followers"
       : null;
-  const peopleHref = (kind: "subscriptions" | "followers", number = 1) =>
-    `${basePath}?view=${kind}&page=${number}`;
   const requestedPage =
     typeof page === "string" && /^\d+$/.test(page) ? Number(page) : 1;
   const peopleCount = subscriptions ? subscriptionCount : followerCount;
@@ -56,9 +69,10 @@ export async function ProfileSections({
     NonNullable<Parameters<typeof db.follow.findMany>[0]>,
     "orderBy" | "skip" | "take"
   >;
+
   const people = subscriptions
     ? (
-        await db.follow.findMany({
+        await client.follow.findMany({
           ...listWindow,
           where: { firstId: userId },
           select: { second: { select: publicUserSelect } },
@@ -66,7 +80,7 @@ export async function ProfileSections({
       ).map(({ second }) => second)
     : followers
       ? (
-          await db.follow.findMany({
+          await client.follow.findMany({
             ...listWindow,
             where: { secondId: userId },
             select: { first: { select: publicUserSelect } },
@@ -77,12 +91,12 @@ export async function ProfileSections({
   const [events, books] =
     canSeeStats && !peopleView
       ? await Promise.all([
-          db.readEvent.findMany({
+          client.readEvent.findMany({
             where: { book: { userId } },
             select: { readAt: true, bookId: true, pagesRead: true },
             orderBy: { readAt: "asc" },
           }),
-          db.book.findMany({
+          client.book.findMany({
             where: { userId },
             select: {
               pages: true,
@@ -91,6 +105,52 @@ export async function ProfileSections({
           }),
         ])
       : [[], []];
+
+  return {
+    peopleView,
+    currentPage,
+    totalPages,
+    people,
+    events,
+    booksRead: books.filter(isBookComplete).length,
+  };
+}
+
+export async function ProfileSections({
+  userId,
+  basePath,
+  searchParams,
+  canSeeStats,
+  subscriptionCount,
+  followerCount,
+  prefetchedData,
+}: {
+  userId: string;
+  basePath: string;
+  searchParams: ProfileSearchParams;
+  canSeeStats: boolean;
+  subscriptionCount?: number;
+  followerCount?: number;
+  prefetchedData?: ProfileSectionData;
+}) {
+  const canSeeSubscriptions = subscriptionCount !== undefined;
+  const canSeeFollowers = followerCount !== undefined;
+  const data =
+    prefetchedData ??
+    (await loadProfileSectionData(db, {
+      userId,
+      searchParams: await searchParams,
+      canSeeStats,
+      subscriptionCount,
+      followerCount,
+    }));
+
+  const { peopleView, currentPage, totalPages, people, events, booksRead } =
+    data;
+  const subscriptions = peopleView === "subscriptions";
+  const followers = peopleView === "followers";
+  const peopleHref = (kind: "subscriptions" | "followers", number = 1) =>
+    `${basePath}?view=${kind}&page=${number}`;
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
@@ -193,7 +253,7 @@ export async function ProfileSections({
                 canSeeFollowers ? peopleHref("followers") : undefined
               }
               events={events}
-              booksRead={books.filter(isBookComplete).length}
+              booksRead={booksRead}
             />
           </section>
         )

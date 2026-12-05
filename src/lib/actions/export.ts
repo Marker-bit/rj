@@ -83,24 +83,31 @@ export async function exportData(requestedData: RequestedData) {
   }
 
   if (data.includes("groups")) {
-    results = {
-      ...results,
-      groups: await db.group.findMany({
-        where: { members: { some: { userId: user.id } } },
-        include: {
-          members: {
-            include: {
-              user: {
-                select: {
-                  username: true,
-                  firstName: true,
-                  lastName: true,
+    const groups = await db.$transaction(
+      async (tx) => {
+        const rows = await tx.group.findMany({
+          where: { members: { some: { userId: user.id } } },
+          include: {
+            members: {
+              include: {
+                user: {
+                  select: {
+                    username: true,
+                    firstName: true,
+                    lastName: true,
+                  },
                 },
               },
             },
           },
-        },
-      }),
+        });
+        return rows.filter((g) => g.members.some((m) => m.userId === user.id));
+      },
+      { isolationLevel: "RepeatableRead" },
+    );
+    results = {
+      ...results,
+      groups,
     };
   }
 

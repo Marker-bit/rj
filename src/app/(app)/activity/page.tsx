@@ -38,32 +38,39 @@ export default async function Page(props: {
       },
     },
   };
-  const fullCount = await db.readEvent.count({ where });
-  const totalPages = Math.ceil(fullCount / pageSize);
-  const page = clampPage(searchParams?.page, totalPages);
-  const activity =
-    fullCount === 0
-      ? []
-      : await db.readEvent.findMany({
-          where,
-          include: {
-            book: {
-              select: {
-                id: true,
-                title: true,
-                author: true,
-                pages: true,
-                coverUrl: true,
-                user: { select: publicUserSelect },
+  const { fullCount, page, activity } = await db.$transaction(
+    async (tx) => {
+      const count = await tx.readEvent.count({ where });
+      const totalPages = Math.ceil(count / pageSize);
+      const clampedPage = clampPage(searchParams?.page, totalPages);
+      const rows =
+        count === 0
+          ? []
+          : await tx.readEvent.findMany({
+              where,
+              include: {
+                book: {
+                  select: {
+                    id: true,
+                    title: true,
+                    author: true,
+                    pages: true,
+                    coverUrl: true,
+                    user: { select: publicUserSelect },
+                  },
+                },
               },
-            },
-          },
-          orderBy: {
-            readAt: "desc",
-          },
-          skip: (page - 1) * pageSize,
-          take: pageSize,
-        });
+              orderBy: {
+                readAt: "desc",
+              },
+              skip: (clampedPage - 1) * pageSize,
+              take: pageSize,
+            });
+      return { fullCount: count, page: clampedPage, activity: rows };
+    },
+    { isolationLevel: "RepeatableRead" },
+  );
+  const totalPages = Math.ceil(fullCount / pageSize);
   type ActivityEvent = ReadEvent & {
     book: {
       id: string;
