@@ -38,53 +38,79 @@ export default async function Page(props: {
 }) {
   const params = await props.params;
   const user = await requireUser();
-  const group = await db.group.findUnique({
-    where: { id: params.groupId, members: { some: { userId: user.id } } },
-    include: {
-      groupBooks: {
-        orderBy: [{ title: "asc" }, { id: "asc" }],
+  const snapshot = await db.$transaction(
+    async (tx) => {
+      const group = await tx.group.findUnique({
+        where: { id: params.groupId, members: { some: { userId: user.id } } },
         include: {
-          group: true,
-          book: {
-            select: {
-              id: true,
-              userId: true,
-              title: true,
-              pages: true,
-              readEvents: {
-                orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }],
-                select: {
-                  pagesRead: true,
-                },
-              },
-            },
-          },
-        },
-      },
-      members: {
-        include: {
-          user: {
-            select: {
-              ...publicUserSelect,
-              books: {
-                where: {
-                  groupBook: {
-                    groupId: params.groupId,
-                  },
-                },
+          groupBooks: {
+            orderBy: [{ title: "asc" }, { id: "asc" }],
+            include: {
+              group: true,
+              book: {
                 select: {
                   id: true,
+                  userId: true,
+                  title: true,
+                  pages: true,
+                  readEvents: {
+                    orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }],
+                    select: {
+                      pagesRead: true,
+                    },
+                  },
                 },
               },
             },
           },
+          members: {
+            include: {
+              user: {
+                select: {
+                  ...publicUserSelect,
+                  books: {
+                    where: {
+                      groupBook: {
+                        groupId: params.groupId,
+                      },
+                    },
+                    select: {
+                      id: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+          suggestions: true,
+          inviteLinks: true,
         },
-      },
-      suggestions: true,
-      inviteLinks: true,
+      });
+      if (!group || !group.members.some((m) => m.userId === user.id)) {
+        return null;
+      }
+
+      const allGroups = await tx.group.findMany({
+        where: { members: { some: { userId: user.id } } },
+      });
+      const myBooksFromGroup = await tx.book.findMany({
+        where: {
+          userId: user.id,
+          groupBook: {
+            groupId: group.id,
+          },
+        },
+        include: {
+          readEvents: {
+            orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }],
+          },
+        },
+      });
+      return { group, allGroups, myBooksFromGroup };
     },
-  });
-  if (!group) {
+    { isolationLevel: "RepeatableRead" },
+  );
+  if (!snapshot) {
     return (
       <div className="flex flex-col items-center gap-3 p-4">
         <p className="text-6xl font-black">404</p>
@@ -95,6 +121,7 @@ export default async function Page(props: {
       </div>
     );
   }
+  const { group, allGroups, myBooksFromGroup } = snapshot;
 
   const {
     uniqueMembers,
@@ -123,23 +150,6 @@ export default async function Page(props: {
   const currentUserMemberIds = new Set(
     group.members.filter((m) => m.userId === user.id).map((m) => m.id),
   );
-
-  const allGroups = await db.group.findMany({
-    where: { members: { some: { userId: user.id } } },
-  });
-  const myBooksFromGroup = await db.book.findMany({
-    where: {
-      userId: user.id,
-      groupBook: {
-        groupId: group.id,
-      },
-    },
-    include: {
-      readEvents: {
-        orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }],
-      },
-    },
-  });
 
   const stats = [
     {

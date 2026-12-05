@@ -24,38 +24,49 @@ export default async function Page(props: {
   const params = await props.params;
   const user = await requireUser();
 
-  const group = await db.group.findUnique({
-    where: { id: params.groupId, members: { some: { userId: user.id } } },
-    select: {
-      id: true,
-      members: {
-        include: {
-          user: { select: publicUserSelect },
-        },
-      },
-    },
-  });
-  if (!group) {
-    notFound();
-  }
-
-  const groupBook = await db.groupBook.findUnique({
-    where: { id: params.bookId, groupId: params.groupId },
-    include: {
-      group: true,
-      book: {
-        include: {
-          user: { select: publicUserSelect },
-          readEvents: {
-            orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }],
+  const snapshot = await db.$transaction(
+    async (tx) => {
+      const group = await tx.group.findUnique({
+        where: { id: params.groupId, members: { some: { userId: user.id } } },
+        select: {
+          id: true,
+          members: {
+            include: {
+              user: { select: publicUserSelect },
+            },
           },
         },
-      },
+      });
+      if (!group || !group.members.some((m) => m.userId === user.id)) {
+        return null;
+      }
+
+      const groupBook = await tx.groupBook.findUnique({
+        where: { id: params.bookId, groupId: params.groupId },
+        include: {
+          group: true,
+          book: {
+            include: {
+              user: { select: publicUserSelect },
+              readEvents: {
+                orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }],
+              },
+            },
+          },
+        },
+      });
+      if (!groupBook) {
+        return null;
+      }
+
+      return { group, groupBook };
     },
-  });
-  if (!groupBook) {
+    { isolationLevel: "RepeatableRead" },
+  );
+  if (!snapshot) {
     notFound();
   }
+  const { group, groupBook } = snapshot;
 
   const uniqueMembers = deduplicateGroupMembers(group.members);
   const memberUserIds = new Set(uniqueMembers.map((m) => m.userId));

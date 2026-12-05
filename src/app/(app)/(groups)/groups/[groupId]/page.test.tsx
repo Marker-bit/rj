@@ -5,6 +5,7 @@ import { GroupMemberRole } from "@/generated/prisma/enums";
 
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
+  transaction: vi.fn(),
   groupFindUnique: vi.fn(),
   groupFindMany: vi.fn(),
   bookFindMany: vi.fn(),
@@ -18,13 +19,7 @@ vi.mock("@/lib/require-user", () => ({
 }));
 vi.mock("@/lib/db", () => ({
   db: {
-    group: {
-      findUnique: mocks.groupFindUnique,
-      findMany: mocks.groupFindMany,
-    },
-    book: {
-      findMany: mocks.bookFindMany,
-    },
+    $transaction: mocks.transaction,
   },
 }));
 vi.mock("./books", () => ({
@@ -56,6 +51,18 @@ beforeEach(() => {
   mocks.requireUser.mockResolvedValue({ id: "u-kicked" });
   mocks.groupFindMany.mockResolvedValue([]);
   mocks.bookFindMany.mockResolvedValue([]);
+  mocks.transaction.mockImplementation(
+    async (cb: (tx: unknown) => Promise<unknown>) =>
+      cb({
+        group: {
+          findUnique: mocks.groupFindUnique,
+          findMany: mocks.groupFindMany,
+        },
+        book: {
+          findMany: mocks.bookFindMany,
+        },
+      }),
+  );
 });
 
 describe("Group overview page membership guard", () => {
@@ -110,6 +117,9 @@ describe("Group overview page membership guard", () => {
 
     expect(html).toContain("404");
     expect(html).not.toContain("Secret Club");
+    expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: "RepeatableRead",
+    });
     expect(mocks.booksComponent).not.toHaveBeenCalled();
     expect(mocks.linkMemberButton).not.toHaveBeenCalled();
     expect(mocks.addMemberButton).not.toHaveBeenCalled();
