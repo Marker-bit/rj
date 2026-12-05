@@ -53,15 +53,6 @@ export const POST = authed<{ groupId: string }>(async ({ user, params }) => {
           addedById: creator.id,
         },
       });
-      await tx.groupInviteLink.updateMany({
-        where: {
-          groupId: params.groupId,
-          createdById: { in: departingIds },
-        },
-        data: {
-          createdById: creator.id,
-        },
-      });
     }
 
     await tx.book.updateMany({

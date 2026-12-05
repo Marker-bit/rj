@@ -47,8 +47,7 @@ model User {
   admin     Boolean @default(false)
   aiEnabled Boolean @default(false)
 
-  Group            Group?            @relation(fields: [groupId], references: [id])
-  groupId          String?
+  blockedGroups    Group[]           @relation("GroupBlockedUsers")
   supportQuestions SupportQuestion[]
   supportAnswers   SupportAnswer[]
   AnswerRead       AnswerRead[]
@@ -183,7 +182,7 @@ model Group {
   members      GroupMember[]
   groupBooks   GroupBook[]
   inviteLinks  GroupInviteLink[]
-  blockedUsers User[]
+  blockedUsers User[]                @relation("GroupBlockedUsers")
   suggestions  GroupBookSuggestion[]
 }
 

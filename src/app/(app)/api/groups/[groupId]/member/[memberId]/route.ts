@@ -219,15 +219,6 @@ export const DELETE = authed<{ groupId: string; memberId: string }>(
             addedById: creator.id,
           },
         });
-        await tx.groupInviteLink.updateMany({
-          where: {
-            groupId: params.groupId,
-            createdById: { in: targetMemberIds },
-          },
-          data: {
-            createdById: creator.id,
-          },
-        });
       }
 
       const { count } = await tx.groupMember.deleteMany({

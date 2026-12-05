@@ -73,8 +73,13 @@ describe("DELETE /api/groups/[groupId]/member/[memberId]", () => {
       where: { groupId: "g1", addedById: { in: ["m-mod", "m-dup"] } },
       data: { addedById: "m-creator" },
     });
+    expect(mocks.inviteLinkUpdateMany).not.toHaveBeenCalled();
     expect(mocks.memberDeleteMany).toHaveBeenCalledWith({
       where: { userId: "mod-user", groupId: "g1" },
+    });
+    expect(mocks.groupUpdate).toHaveBeenCalledWith({
+      where: { id: "g1" },
+      data: { blockedUsers: { connect: { id: "mod-user" } } },
     });
     expect(mocks.groupBookUpdateMany.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.memberDeleteMany.mock.invocationCallOrder[0],

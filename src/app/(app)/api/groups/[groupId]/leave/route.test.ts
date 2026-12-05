@@ -60,6 +60,7 @@ describe("POST /api/groups/[groupId]/leave", () => {
       where: { groupId: "g1", addedById: { in: ["m-mod"] } },
       data: { addedById: "m-creator" },
     });
+    expect(mocks.inviteLinkUpdateMany).not.toHaveBeenCalled();
     expect(mocks.bookUpdateMany).toHaveBeenCalledWith({
       where: { userId: "mod-user", groupBook: { groupId: "g1" } },
       data: { groupBookId: null },
