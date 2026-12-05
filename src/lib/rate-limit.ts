@@ -105,37 +105,58 @@ function hasTrustedProxy(): boolean {
   );
 }
 
+const TRUSTED_PROXY_HEADERS = new Set([
+  "x-forwarded-for",
+  "x-real-ip",
+  "cf-connecting-ip",
+  "fly-client-ip",
+  "true-client-ip",
+]);
+
+function getConfiguredProxyHeader(): string | null {
+  const configured = process.env.TRUSTED_PROXY_HEADER?.trim().toLowerCase();
+  if (!configured) {
+    return "x-forwarded-for";
+  }
+  return TRUSTED_PROXY_HEADERS.has(configured) ? configured : null;
+}
+
 /**
  * Returns a verified client IP when deployed behind a trusted proxy boundary
  * (`TRUST_CF_CONNECTING_IP=true`, `TRUST_PROXY=true`, `VERCEL=1`, or
  * `RAILWAY_ENVIRONMENT`), or `null` when the client address is unavailable
  * (e.g. direct Docker deployments without a reverse proxy).
+ *
+ * When `TRUST_PROXY=true`, reads only the single explicitly configured header
+ * (`TRUSTED_PROXY_HEADER`, defaulting to the rightmost `x-forwarded-for` entry)
+ * so proxies that pass through `x-real-ip` (such as Caddy by default) cannot be
+ * bypassed by a caller-supplied header.
  */
 export function getClientIp(headers: Headers): string | null {
   if (process.env.TRUST_CF_CONNECTING_IP === "true") {
     const cfIp = headers.get("cf-connecting-ip")?.trim();
-    if (cfIp) {
-      return cfIp;
-    }
+    return cfIp || null;
   }
   if (!hasTrustedProxy()) {
     return null;
   }
-  const realIp = headers.get("x-real-ip")?.trim();
-  if (realIp) {
-    return realIp;
+  const headerName = getConfiguredProxyHeader();
+  if (!headerName) {
+    return null;
   }
-  const forwarded = headers.get("x-forwarded-for");
-  if (forwarded) {
+  if (headerName === "x-forwarded-for") {
+    const forwarded = headers.get("x-forwarded-for");
+    if (!forwarded) {
+      return null;
+    }
     const parts = forwarded
       .split(",")
       .map((part) => part.trim())
       .filter(Boolean);
-    if (parts.length > 0) {
-      return parts[parts.length - 1];
-    }
+    return parts.length > 0 ? parts[parts.length - 1] : null;
   }
-  return null;
+  const value = headers.get(headerName)?.trim();
+  return value || null;
 }
 
 export type RateLimitWindow = { limit: number; windowMs: number };

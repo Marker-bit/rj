@@ -41,12 +41,16 @@ services:
     environment:
       DB_PRISMA_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/rj?schema=public"
       DB_URL_NON_POOLING: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/rj?schema=public"
-      # Set TRUST_PROXY=true when deploying behind a reverse proxy (nginx, Caddy, Traefik)
-      # so per-IP auth rate limits use the forwarded client address instead of the direct policy.
+      # Set TRUST_PROXY=true only when all external traffic enters through a
+      # trusted reverse proxy (keep RJ_BIND_ADDR=127.0.0.1 or firewall port 3000).
+      # Uses the rightmost X-Forwarded-For entry by default (safe for Caddy,
+      # Traefik, and nginx proxy_add_x_forwarded_for); set
+      # TRUSTED_PROXY_HEADER=x-real-ip only when the proxy overwrites X-Real-IP.
       TRUST_PROXY: "${TRUST_PROXY:-false}"
+      TRUSTED_PROXY_HEADER: "${TRUSTED_PROXY_HEADER:-x-forwarded-for}"
       TRUST_CF_CONNECTING_IP: "${TRUST_CF_CONNECTING_IP:-false}"
     ports:
-      - 3000:80
+      - "${RJ_BIND_ADDR:-127.0.0.1}:3000:80"
 
 volumes:
   pgdata:

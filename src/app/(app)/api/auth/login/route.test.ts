@@ -140,7 +140,7 @@ describe("POST /api/auth/login rate limiting", () => {
       POST(
         makeLoginRequest(
           { username: "alice", password: "wrong" },
-          { "x-real-ip": "198.51.100.42" },
+          { "x-forwarded-for": "198.51.100.42" },
         ),
       ),
     );
@@ -177,13 +177,13 @@ describe("POST /api/auth/login rate limiting", () => {
     const failingPromise = POST(
       makeLoginRequest(
         { username: "alice", password: "wrong" },
-        { "x-real-ip": "198.51.100.77" },
+        { "x-forwarded-for": "198.51.100.77" },
       ),
     );
     const successRes = await POST(
       makeLoginRequest(
         { username: "alice", password: "correct" },
-        { "x-real-ip": "198.51.100.77" },
+        { "x-forwarded-for": "198.51.100.77" },
       ),
     );
     expect(successRes.status).toBe(200);
@@ -199,7 +199,7 @@ describe("POST /api/auth/login rate limiting", () => {
       POST(
         makeLoginRequest(
           { username: "alice", password: "wrong" },
-          { "x-real-ip": "198.51.100.77" },
+          { "x-forwarded-for": "198.51.100.77" },
         ),
       ),
     );
@@ -208,7 +208,7 @@ describe("POST /api/auth/login rate limiting", () => {
     const sixthTotal = await POST(
       makeLoginRequest(
         { username: "alice", password: "wrong" },
-        { "x-real-ip": "198.51.100.77" },
+        { "x-forwarded-for": "198.51.100.77" },
       ),
     );
     expect(sixthTotal.status).toBe(429);
@@ -225,7 +225,7 @@ describe("POST /api/auth/login rate limiting", () => {
     const res = await POST(
       makeLoginRequest(
         { username: "fresh_user", password: "password123" },
-        { "x-real-ip": "198.51.100.88" },
+        { "x-forwarded-for": "198.51.100.88" },
       ),
     );
     expect(res.status).toBe(429);
@@ -280,7 +280,7 @@ describe("POST /api/auth/login rate limiting", () => {
       POST(
         makeLoginRequest(
           { username: `nat_user_${i}`, password: "correct" },
-          { "x-real-ip": "203.0.113.50" },
+          { "x-forwarded-for": "203.0.113.50" },
         ),
       ),
     );
@@ -293,7 +293,7 @@ describe("POST /api/auth/login rate limiting", () => {
         POST(
           makeLoginRequest(
             { username: `probe_${i}`, password: "wrong" },
-            { "x-real-ip": "198.51.100.9" },
+            { "x-forwarded-for": "198.51.100.9" },
           ),
         ),
       ),
@@ -302,7 +302,7 @@ describe("POST /api/auth/login rate limiting", () => {
     const blockedAttacker = await POST(
       makeLoginRequest(
         { username: "victim", password: "wrong" },
-        { "x-real-ip": "198.51.100.9" },
+        { "x-forwarded-for": "198.51.100.9" },
       ),
     );
     expect(blockedAttacker.status).toBe(429);
@@ -312,7 +312,7 @@ describe("POST /api/auth/login rate limiting", () => {
     const legitVictim = await POST(
       makeLoginRequest(
         { username: "victim", password: "correct" },
-        { "x-real-ip": "198.51.100.10" },
+        { "x-forwarded-for": "198.51.100.10" },
       ),
     );
     expect(legitVictim.status).toBe(200);

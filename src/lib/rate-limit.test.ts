@@ -16,6 +16,7 @@ beforeEach(() => {
 afterEach(() => {
   delete process.env.TRUST_CF_CONNECTING_IP;
   delete process.env.TRUST_PROXY;
+  delete process.env.TRUSTED_PROXY_HEADER;
   delete process.env.VERCEL;
   delete process.env.RAILWAY_ENVIRONMENT;
 });
@@ -248,16 +249,35 @@ describe("getClientIp", () => {
     expect(getClientIp(headers)).toBeNull();
   });
 
-  it("ignores cf-connecting-ip unless TRUST_CF_CONNECTING_IP=true and trusts x-real-ip when TRUST_PROXY=true", () => {
+  it("ignores caller-supplied x-real-ip and cf-connecting-ip by default when TRUST_PROXY=true", () => {
     process.env.TRUST_PROXY = "true";
     const headers = new Headers({
       "cf-connecting-ip": "198.51.100.7",
       "x-real-ip": "9.9.9.9",
+      "x-forwarded-for": "spoofed-ip, 203.0.113.10",
     });
+    expect(getClientIp(headers)).toBe("203.0.113.10");
+
+    process.env.TRUSTED_PROXY_HEADER = "x-real-ip";
     expect(getClientIp(headers)).toBe("9.9.9.9");
 
     process.env.TRUST_CF_CONNECTING_IP = "true";
     expect(getClientIp(headers)).toBe("198.51.100.7");
+  });
+
+  it("fails closed when TRUSTED_PROXY_HEADER is unrecognized or the configured header is missing", () => {
+    process.env.TRUST_PROXY = "true";
+    const headers = new Headers({
+      "x-real-ip": "9.9.9.9",
+      "x-forwarded-for": "203.0.113.10",
+    });
+    process.env.TRUSTED_PROXY_HEADER = "x-unknown-header";
+    expect(getClientIp(headers)).toBeNull();
+
+    process.env.TRUSTED_PROXY_HEADER = "x-real-ip";
+    expect(
+      getClientIp(new Headers({ "x-forwarded-for": "203.0.113.10" })),
+    ).toBeNull();
   });
 
   it("uses the rightmost x-forwarded-for address when behind a trusted proxy", () => {

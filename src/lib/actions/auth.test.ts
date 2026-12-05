@@ -64,7 +64,9 @@ const userWithThreeBooks = {
 beforeEach(() => {
   vi.clearAllMocks();
   resetRateLimitBucketsForTest();
-  mocks.headers.mockResolvedValue(new Headers({ "x-real-ip": "203.0.113.5" }));
+  mocks.headers.mockResolvedValue(
+    new Headers({ "x-forwarded-for": "203.0.113.5" }),
+  );
   mocks.hash.mockResolvedValue("hashed-pw");
   mocks.queryRaw.mockResolvedValue([{ id: "u1" }]);
   mocks.transaction.mockImplementation(
@@ -133,7 +135,7 @@ describe("resetPassword", () => {
     process.env.TRUST_PROXY = "true";
     try {
       mocks.headers.mockResolvedValue(
-        new Headers({ "x-real-ip": "198.51.100.1" }),
+        new Headers({ "x-forwarded-for": "198.51.100.1" }),
       );
       mocks.userFindUnique.mockResolvedValue(null);
 
@@ -153,7 +155,7 @@ describe("resetPassword", () => {
 
       // Legitimate user from another IP still has full account budget
       mocks.headers.mockResolvedValue(
-        new Headers({ "x-real-ip": "198.51.100.2" }),
+        new Headers({ "x-forwarded-for": "198.51.100.2" }),
       );
       mocks.userFindUnique.mockResolvedValue(userWithThreeBooks);
       const legitRes = await resetPassword({
