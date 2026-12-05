@@ -50,6 +50,26 @@ describe("buildPrismaPgConfig", () => {
     );
   });
 
+  it("handles lone trailing backslashes and all whitespace characters in schema names", () => {
+    const loneBackslashUrl =
+      "postgresql://user:pass@localhost:5432/rj?schema=public&options=-c%20application_name%3Dfoo%5C";
+    expect(buildPrismaPgConfig(loneBackslashUrl).poolConfig.options).toBe(
+      '-c application_name=foo -c search_path="public"',
+    );
+
+    const evenBackslashesUrl =
+      "postgresql://user:pass@localhost:5432/rj?schema=public&options=-c%20application_name%3Dfoo%5C%5C";
+    expect(buildPrismaPgConfig(evenBackslashesUrl).poolConfig.options).toBe(
+      '-c application_name=foo\\\\ -c search_path="public"',
+    );
+
+    const tabSchemaUrl =
+      "postgresql://user:pass@localhost:5432/rj?schema=review%09app";
+    const tabConfig = buildPrismaPgConfig(tabSchemaUrl);
+    expect(tabConfig.adapterOptions).toEqual({ schema: "review\tapp" });
+    expect(tabConfig.poolConfig.options).toBe('-c search_path="review\\\tapp"');
+  });
+
   it("enforces explicit schema=public even when URL options set another search_path", () => {
     const url =
       "postgresql://user:pass@localhost:5432/rj?schema=public&options=-c%20search_path%3Dother_schema";

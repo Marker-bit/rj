@@ -8,15 +8,34 @@ export function parseSchemaFromConnectionString(
     return undefined;
   }
   try {
-    const schema = new URL(connectionString).searchParams.get("schema")?.trim();
+    const schema = new URL(connectionString).searchParams.get("schema");
     return schema || undefined;
   } catch {
     return undefined;
   }
 }
 
-function escapeLibpqOptionValue(value: string): string {
-  return value.replaceAll("\\", "\\\\").replaceAll(" ", "\\ ");
+/**
+ * Escapes backslashes and all C `isspace()` characters (` `, `\t`, `\n`, `\r`,
+ * `\f`, `\v`) so PostgreSQL's `pg_split_opts()` preserves the option argument
+ * as a single token.
+ */
+function escapePgOptionValue(value: string): string {
+  return value.replace(/[\\ \t\n\r\f\v]/g, "\\$&");
+}
+
+/**
+ * PostgreSQL's `pg_split_opts()` ignores a dangling lone trailing backslash at
+ * end-of-string, whereas an appended space would turn that backslash into an
+ * escaped space and corrupt the following `-c` option. Strip an odd trailing
+ * backslash before concatenating another option.
+ */
+function stripIgnoredTrailingBackslash(options: string): string {
+  let trailingBackslashes = 0;
+  for (let i = options.length - 1; i >= 0 && options[i] === "\\"; i -= 1) {
+    trailingBackslashes += 1;
+  }
+  return trailingBackslashes % 2 === 1 ? options.slice(0, -1) : options;
 }
 
 export function buildPrismaPgConfig(connectionString: string): {
@@ -42,7 +61,8 @@ export function buildPrismaPgConfig(connectionString: string): {
 
   if (schema) {
     const quotedSchema = `"${schema.replaceAll('"', '""')}"`;
-    const searchPathOption = `-c search_path=${escapeLibpqOptionValue(quotedSchema)}`;
+    const searchPathOption = `-c search_path=${escapePgOptionValue(quotedSchema)}`;
+    let existingOptions: string | undefined;
     try {
       const parsedUrl = new URL(connectionString);
       // Match `pg-connection-string` (last repeated `options` wins) and
@@ -51,21 +71,21 @@ export function buildPrismaPgConfig(connectionString: string): {
       const urlOptions = parsedUrl.searchParams.getAll("options");
       const lastUrlOption =
         urlOptions.length > 0 ? urlOptions[urlOptions.length - 1] : undefined;
-      const existingOptions =
-        lastUrlOption || process.env.PGOPTIONS || undefined;
+      existingOptions = lastUrlOption || process.env.PGOPTIONS || undefined;
       // Remove `options` from the URL so `pg-connection-string` does not
       // override `poolConfig.options` with the raw URL parameter.
       parsedUrl.searchParams.delete("options");
       poolConfig.connectionString = parsedUrl.toString();
-      poolConfig.options = existingOptions
-        ? `${existingOptions} ${searchPathOption}`
-        : searchPathOption;
     } catch {
-      const existingOptions = process.env.PGOPTIONS || undefined;
-      poolConfig.options = existingOptions
-        ? `${existingOptions} ${searchPathOption}`
-        : searchPathOption;
+      existingOptions = process.env.PGOPTIONS || undefined;
     }
+
+    const sanitizedExisting = existingOptions
+      ? stripIgnoredTrailingBackslash(existingOptions)
+      : undefined;
+    poolConfig.options = sanitizedExisting
+      ? `${sanitizedExisting} ${searchPathOption}`
+      : searchPathOption;
   }
 
   return schema ? { poolConfig, adapterOptions: { schema } } : { poolConfig };
