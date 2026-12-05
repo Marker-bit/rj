@@ -1,5 +1,6 @@
 import { clampPage } from "@/lib/clamp-page";
 import { db } from "@/lib/db";
+import { publicUserSelect } from "@/lib/user-select";
 import { declOfNum } from "@/lib/utils";
 import AdminPagination from "../pagination";
 import UserTable from "./table";
@@ -13,7 +14,9 @@ export default async function Page(props: {
   const totalPages = Math.ceil(fullCount / pageSize);
   const page = clampPage(searchParams?.page, totalPages);
   const users = await db.user.findMany({
-    include: {
+    select: {
+      ...publicUserSelect,
+      registeredAt: true,
       books: true,
     },
     orderBy: {

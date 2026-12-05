@@ -1,6 +1,6 @@
 "use client";
 
-import type { Book, GroupBook, GroupMember } from "@/generated/prisma/browser";
+import type { GroupMember } from "@/generated/prisma/browser";
 import { BadgeCheck, Check, UserSquare2, X } from "lucide-react";
 import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -28,8 +28,15 @@ export function MemberInfo({
   currentMember: GroupMember;
   group: { id: string };
   i: number;
-  savedBook?: Book;
-  groupBook: GroupBook;
+  savedBook?: {
+    pages: number;
+    description: string | null;
+    descriptionChanged: boolean;
+  };
+  groupBook: {
+    pages: number;
+    description: string;
+  };
   pages: number | null;
 }) {
   return (

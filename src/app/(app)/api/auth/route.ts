@@ -5,6 +5,7 @@ import { lucia } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { validateRequest } from "@/lib/server-validate-request";
 import { authed, fail } from "@/lib/api-route";
+import { ownUserSelect } from "@/lib/user-select";
 
 export const PATCH = authed(async ({ req, user }) => {
   const d = await req.json();
@@ -54,6 +55,7 @@ export const PATCH = authed(async ({ req, user }) => {
       active: true,
       hideActivity: d.hideActivity,
     },
+    select: ownUserSelect,
   });
 
   return NextResponse.json(updatedUser);

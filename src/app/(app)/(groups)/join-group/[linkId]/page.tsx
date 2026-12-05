@@ -36,8 +36,19 @@ export default async function Page(props: {
     include: {
       group: {
         include: {
-          members: true,
-          blockedUsers: true,
+          members: {
+            select: {
+              userId: true,
+            },
+          },
+          blockedUsers: {
+            where: {
+              id: user.id,
+            },
+            select: {
+              id: true,
+            },
+          },
         },
       },
       createdBy: {
@@ -112,7 +123,13 @@ export default async function Page(props: {
           </div>
         </div>
         <div className="flex gap-2">
-          <JoinGroupButton link={link} user={user} />
+          <JoinGroupButton
+            link={{
+              id: link.id,
+              group: { blockedUsers: link.group.blockedUsers },
+            }}
+            user={{ id: user.id }}
+          />
           <Link href="/home">
             <Button className="items-center gap-2" variant="outline">
               <Home className="size-4" />

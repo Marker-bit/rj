@@ -3,6 +3,7 @@
 import { hash } from "@node-rs/argon2";
 import { db } from "../db";
 import { validateRequest } from "../server-validate-request";
+import { adminUserSelect } from "../user-select";
 
 export async function setVerification(userId: string, verified: boolean) {
   const { user: currentUser } = await validateRequest();
@@ -19,6 +20,7 @@ export async function setVerification(userId: string, verified: boolean) {
     data: {
       verified,
     },
+    select: adminUserSelect,
   });
 
   return user;
@@ -39,6 +41,7 @@ export async function setAI(userId: string, enabled: boolean) {
     data: {
       aiEnabled: enabled,
     },
+    select: adminUserSelect,
   });
 
   return user;
@@ -60,6 +63,7 @@ export async function setPassword(userId: string, password: string) {
     data: {
       hashedPassword,
     },
+    select: adminUserSelect,
   });
 
   return user;

@@ -1,6 +1,6 @@
 "use client";
 
-import type { Book, Group, GroupBook } from "@/generated/prisma/browser";
+import type { Group, GroupBook } from "@/generated/prisma/browser";
 import { z } from "zod";
 import { apiFetch } from "@/lib/api-fetch";
 import { BookOpen, Minus, Plus } from "lucide-react";
@@ -23,21 +23,24 @@ import { revalidate } from "@/lib/actions/revalidate";
 
 export function GroupBookView({
   groupBook,
-  userId,
   canManageBooks,
 }: {
   groupBook: GroupBook & {
     group: Group;
-    book: (Book & { readEvents: { pagesRead: number }[] })[];
+    readersCount: number;
+    myBook: {
+      id: string;
+      title: string;
+      readEvents: { pagesRead: number }[];
+    } | null;
   };
-  userId: string;
   canManageBooks: boolean;
 }) {
   const [loading, setLoading] = useState(false);
   const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
   const router = useRouter();
 
-  const book = groupBook.book.find((b) => b.userId === userId);
+  const book = groupBook.myBook ?? undefined;
 
   const addBook = async () => {
     if (loading) return;
@@ -108,8 +111,8 @@ export function GroupBookView({
           {groupBook.pages} стр.
         </div>
         <div className="-mt-1 text-sm text-zinc-500">
-          {groupBook.book.length === 0 ? "Нет" : groupBook.book.length}{" "}
-          {declOfNum(groupBook.book.length, [
+          {groupBook.readersCount === 0 ? "Нет" : groupBook.readersCount}{" "}
+          {declOfNum(groupBook.readersCount, [
             "читатель",
             "читателя",
             "читателей",

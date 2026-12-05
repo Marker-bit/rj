@@ -15,7 +15,9 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { db } from "@/lib/db";
+import { serializeGroupBookForClient } from "@/lib/group-locks";
 import { requireUser } from "@/lib/require-user";
+import { publicUserSelect } from "@/lib/user-select";
 import { declOfNum } from "@/lib/utils";
 import { AddGroupButton } from "../add-group-button";
 import { AddMemberButton } from "./add-member-button";
@@ -40,9 +42,16 @@ export default async function Page(props: {
         include: {
           group: true,
           book: {
-            include: {
+            select: {
+              id: true,
+              userId: true,
+              title: true,
+              pages: true,
               readEvents: {
                 orderBy: [{ pagesRead: "desc" }, { readAt: "desc" }],
+                select: {
+                  pagesRead: true,
+                },
               },
             },
           },
@@ -51,10 +60,16 @@ export default async function Page(props: {
       members: {
         include: {
           user: {
-            include: {
+            select: {
+              ...publicUserSelect,
               books: {
-                include: {
-                  groupBook: true,
+                where: {
+                  groupBook: {
+                    groupId: params.groupId,
+                  },
+                },
+                select: {
+                  id: true,
                 },
               },
             },
@@ -97,10 +112,7 @@ export default async function Page(props: {
     (m) => m.userId === user?.id && m.role === GroupMemberRole.MEMBER,
   );
 
-  const activeMembers = group.members.filter(
-    (m) =>
-      m.user.books.filter((b) => b.groupBook?.groupId === group.id).length > 0,
-  );
+  const activeMembers = group.members.filter((m) => m.user.books.length > 0);
 
   const activeBooks = group.groupBooks.filter(
     (b) => b.book.length === group.members.length,
@@ -141,6 +153,18 @@ export default async function Page(props: {
   );
 
   const currentMember = group.members.find((m) => m.userId === user?.id);
+
+  const visibleSuggestions = isMember
+    ? group.suggestions.filter((s) => s.memberId === currentMember?.id)
+    : group.suggestions;
+
+  const clientMembers = group.members.map(
+    ({ user: _user, ...member }) => member,
+  );
+  const memberUserIds = new Set(group.members.map((m) => m.userId));
+  const clientGroupBooks = group.groupBooks.map((groupBook) =>
+    serializeGroupBookForClient(groupBook, user.id, memberUserIds),
+  );
 
   const fullyReadBooks = myBooksFromGroup.filter((b) => isBookComplete(b));
 
@@ -199,14 +223,42 @@ export default async function Page(props: {
         </div>
       </div>
       <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
-        <Books isMember={isMember} group={group} userId={user.id} />
+        <Books
+          isMember={isMember}
+          group={{
+            id: group.id,
+            groupBooks: clientGroupBooks,
+            suggestions: visibleSuggestions,
+            members: clientMembers,
+          }}
+          userId={user.id}
+        />
         <div className="rounded-xl border p-4">
           <div className="flex items-center gap-1 text-sm text-black/70 dark:text-white/70">
             <Users className="size-4" />
             <div>Участники</div>
             <div className="ml-auto flex items-center gap-2">
-              <AddMemberButton group={group} isMember={isMember} />
-              <LinkMemberButton group={group} isMember={isMember} />
+              {!isMember && (
+                <>
+                  <AddMemberButton
+                    group={{
+                      id: group.id,
+                      title: group.title,
+                      members: clientMembers,
+                    }}
+                    isMember={isMember}
+                  />
+                  <LinkMemberButton
+                    group={{
+                      id: group.id,
+                      title: group.title,
+                      members: clientMembers,
+                      inviteLinks: group.inviteLinks,
+                    }}
+                    isMember={isMember}
+                  />
+                </>
+              )}
             </div>
           </div>
           <ScrollArea className="h-[40vh]">
@@ -249,7 +301,11 @@ export default async function Page(props: {
                   )}
                   {member.userId !== user?.id && currentMember && (
                     <MemberActions
-                      member={member}
+                      member={{
+                        id: member.id,
+                        role: member.role,
+                        user: { username: member.user.username },
+                      }}
                       groupId={group.id}
                       role={currentMember.role}
                     />

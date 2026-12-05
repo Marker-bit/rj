@@ -1,6 +1,7 @@
 "use client";
 
-import type { Book, User } from "@/generated/prisma/browser";
+import type { Book } from "@/generated/prisma/browser";
+import type { PublicUser } from "@/lib/user-types";
 import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -18,7 +19,7 @@ import UserBooks from "./user-books";
 export default function UserTable({
   users,
 }: {
-  users: (User & { books: Book[] })[];
+  users: (PublicUser & { registeredAt: Date; books: Book[] })[];
 }) {
   return (
     <Table>

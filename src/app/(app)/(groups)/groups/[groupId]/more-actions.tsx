@@ -1,6 +1,6 @@
 "use client";
 
-import type { Book, Group, GroupBook } from "@/generated/prisma/browser";
+import type { Group, GroupBook } from "@/generated/prisma/browser";
 import {
   BarChartHorizontalBig,
   BookOpen,
@@ -41,7 +41,7 @@ export function MoreActions({
 }: {
   canManageBooks: boolean;
   book: GroupBook & { group: Group };
-  addedBook: Book | undefined;
+  addedBook: { id: string } | undefined;
   addBook: () => void;
   deleteBook: () => void;
 }) {
