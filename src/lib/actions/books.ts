@@ -1,6 +1,7 @@
 "use server";
 
 import type { BackgroundColor } from "@/generated/prisma/enums";
+import { startOfToday } from "date-fns";
 import { prettifyError, z } from "zod";
 import { defaultBookOrder, type BookOrder } from "../book-order";
 import { fetchBooks } from "../books";
@@ -134,25 +135,56 @@ export async function saveBookFromRec(recId: string) {
     return { error: "Не авторизован" };
   }
 
-  const rec = await db.recommendation.findFirstOrThrow({
-    where: { id: recId },
+  const today = startOfToday();
+  return db.$transaction(async (tx) => {
+    // Serialize per-user recommendation saves so concurrent calls cannot both
+    // pass the duplicate check and create two books for one recommendation.
+    const lockedUser = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "User" WHERE "id" = ${user.id} FOR UPDATE
+    `;
+    if (lockedUser.length === 0) {
+      return { error: "Не авторизован" };
+    }
+
+    const rec = await tx.recommendation.findFirst({
+      where: {
+        id: recId,
+        published: true,
+        startsOn: { lte: today },
+        endsOn: { gte: today },
+      },
+      include: {
+        createdBooks: {
+          where: { userId: user.id },
+          select: { id: true },
+        },
+      },
+    });
+
+    if (!rec) {
+      return { error: "Рекомендация не найдена" };
+    }
+
+    if (rec.createdBooks.length > 0) {
+      return { error: "Вы уже добавили эту книгу" };
+    }
+
+    if (rec.pages < 1) {
+      return { error: "У рекомендации некорректное количество страниц" };
+    }
+
+    const book = await tx.book.create({
+      data: {
+        title: rec.title,
+        author: rec.author,
+        pages: rec.pages,
+        coverUrl: rec.coverUrl,
+        description: rec.description,
+        userId: user.id,
+        fromRecommendationId: rec.id,
+      },
+    });
+
+    return { id: book.id };
   });
-
-  if (!rec) {
-    return { error: "Рекомендация не найдена" };
-  }
-
-  const book = await db.book.create({
-    data: {
-      title: rec.title,
-      author: rec.author,
-      pages: rec.pages,
-      coverUrl: rec.coverUrl,
-      description: rec.description,
-      userId: user.id,
-      fromRecommendationId: rec.id,
-    },
-  });
-
-  return { id: book.id };
 }

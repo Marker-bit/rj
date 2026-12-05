@@ -2,11 +2,16 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type { Group, GroupBook } from "@/generated/prisma/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Edit, Loader } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
+import { toast } from "sonner";
 import { BookCoverField, BookTextFields } from "@/components/book/book-fields";
 import type { z } from "zod";
-import { groupBookSchema } from "@/lib/validation/schemas";
+import {
+  createGroupBookEditSchema,
+  type groupBookSchema,
+  omitUnchangedCoverUrl,
+} from "@/lib/validation/schemas";
 import { DrawerDialog } from "@/components/ui/drawer-dialog";
 import { Button } from "../../ui/button";
 import { DialogHeader, DialogTitle } from "../../ui/dialog";
@@ -26,8 +31,13 @@ export function EditGroupBookModal({
 }) {
   const queryClient = useQueryClient();
   const [uploading, setUploading] = useState(false);
+  const [coverBaseline, setCoverBaseline] = useState(book.coverUrl ?? "");
+  const formSchema = useMemo(
+    () => createGroupBookEditSchema(coverBaseline),
+    [coverBaseline],
+  );
   const form = useForm<z.input<typeof groupBookSchema>>({
-    resolver: zodResolver(groupBookSchema),
+    resolver: zodResolver(formSchema),
     defaultValues: {
       title: book.title,
       author: book.author,
@@ -37,13 +47,44 @@ export function EditGroupBookModal({
     },
   });
 
+  useEffect(() => {
+    if (!open) return;
+    setCoverBaseline(book.coverUrl ?? "");
+    form.reset({
+      title: book.title,
+      author: book.author,
+      pages: book.pages,
+      description: book.description ?? "",
+      coverUrl: book.coverUrl ?? "",
+    });
+  }, [open, book, form]);
+
   const editMutation = useMutation({
-    mutationFn: (values: z.input<typeof groupBookSchema>) =>
-      fetch(`/api/groups/${book.group.id}/books/${book.id}/`, {
-        method: "PATCH",
-        body: JSON.stringify(values),
-      }),
-    onSuccess: () => {
+    mutationFn: async (values: z.input<typeof groupBookSchema>) => {
+      const response = await fetch(
+        `/api/groups/${book.group.id}/books/${book.id}/`,
+        {
+          method: "PATCH",
+          body: JSON.stringify(omitUnchangedCoverUrl(values, coverBaseline)),
+        },
+      );
+      if (!response.ok) {
+        const res = await response.json().catch(() => null);
+        throw new Error(
+          typeof res?.error === "string"
+            ? res.error
+            : "Не удалось сохранить книгу",
+        );
+      }
+    },
+    onError: (error) => {
+      toast.error("Не удалось сохранить книгу", {
+        description: error.message,
+      });
+    },
+    meta: { errorHandled: true },
+    onSuccess: (_data, variables) => {
+      setCoverBaseline(variables.coverUrl ?? "");
       queryClient.invalidateQueries({
         queryKey: ["books"],
       });
@@ -51,12 +92,12 @@ export function EditGroupBookModal({
         queryKey: ["events"],
       });
       void revalidate("groups");
+      setOpen(false);
     },
   });
 
-  async function onSubmit(values: z.input<typeof groupBookSchema>) {
-    await editMutation.mutateAsync(values);
-    setOpen(false);
+  function onSubmit(values: z.input<typeof groupBookSchema>) {
+    editMutation.mutate(values);
   }
 
   return (

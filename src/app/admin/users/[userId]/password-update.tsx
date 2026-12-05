@@ -28,14 +28,18 @@ export default function PasswordUpdateButton({ userId }: { userId: string }) {
     toast.promise(
       async () => {
         setLoading(true);
-        await setPassword(userId, password);
-        setLoading(false);
-        void revalidate("admin");
+        try {
+          await setPassword(userId, password);
+          setPasswordState("");
+          void revalidate("admin");
+        } finally {
+          setLoading(false);
+        }
       },
       {
         loading: "Подождите...",
-        success: "Подтверждение задано",
-        error: "Не удалось задать подтверждение",
+        success: "Пароль обновлён",
+        error: "Не удалось обновить пароль",
       },
     );
   };
@@ -62,7 +66,10 @@ export default function PasswordUpdateButton({ userId }: { userId: string }) {
               value={password}
               onChange={(e) => setPasswordState(e.target.value)}
             />
-            <Button onClick={changePassword} disabled={loading}>
+            <Button
+              onClick={changePassword}
+              disabled={loading || password.length < 8}
+            >
               Сменить пароль
             </Button>
           </CardContent>

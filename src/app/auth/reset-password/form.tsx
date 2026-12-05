@@ -22,7 +22,11 @@ import { resetPassword } from "@/lib/actions/auth";
 import { resetPasswordSchema } from "@/lib/validation/schemas";
 
 export default function ResetPasswordForm() {
-  const form = useForm<z.input<typeof resetPasswordSchema>>({
+  const form = useForm<
+    z.input<typeof resetPasswordSchema>,
+    unknown,
+    z.output<typeof resetPasswordSchema>
+  >({
     resolver: zodResolver(resetPasswordSchema),
     defaultValues: {
       username: "",
@@ -47,34 +51,13 @@ export default function ResetPasswordForm() {
   });
   const router = useRouter();
   const [loading, setLoading] = useState(false);
-  const [failedBooks, setFailedBooks] = useState<number[]>([]);
 
-  async function onSubmit(values: z.input<typeof resetPasswordSchema>) {
+  async function onSubmit(values: z.output<typeof resetPasswordSchema>) {
     setLoading(true);
-    setFailedBooks([]);
-    form.clearErrors([
-      "confirmPassword",
-      "book1.title",
-      "book2.title",
-      "book3.title",
-    ]);
+    form.clearErrors(["confirmPassword"]);
     try {
       const res = await resetPassword(values);
       if (res.error) {
-        if ("failedBooks" in res && res.failedBooks) {
-          setFailedBooks(res.failedBooks);
-          for (const index of res.failedBooks) {
-            form.setError(
-              `book${index}.title` as
-                | "book1.title"
-                | "book2.title"
-                | "book3.title",
-              {
-                message: "Не удалось подтвердить эту книгу",
-              },
-            );
-          }
-        }
         toast.error(res.message);
         return;
       }
@@ -106,14 +89,7 @@ export default function ResetPasswordForm() {
           <Input type="password" autoComplete="new-password" />
         </LabeledField>
         {[1, 2, 3].map((i) => (
-          <div
-            key={`book-${i}`}
-            className={
-              failedBooks.includes(i)
-                ? "space-y-2 rounded-md border border-red-500/60 p-2"
-                : "space-y-2"
-            }
-          >
+          <div key={`book-${i}`} className="space-y-2">
             <p className="text-lg font-bold">Книга {i}</p>
             <FormField
               control={form.control}

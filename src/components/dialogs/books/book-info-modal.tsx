@@ -1,4 +1,5 @@
 import type { Book } from "@/lib/api-types";
+import { isRenderableImageSrc } from "@/lib/image-url";
 import {
   compareReadingEventDates,
   isBookComplete,
@@ -47,7 +48,7 @@ export function BookInfoModal({
       <DialogTitle className="hidden">{book.title}</DialogTitle>
       <div className="mt-2 flex flex-col gap-2">
         <div className="flex">
-          {book.coverUrl && (
+          {book.coverUrl && isRenderableImageSrc(book.coverUrl) && (
             <Image
               src={book.coverUrl}
               alt={`Обложка книги «${book.title}»`}

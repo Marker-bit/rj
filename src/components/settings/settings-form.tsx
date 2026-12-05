@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { useLocalStorage } from "usehooks-ts";
@@ -61,7 +61,11 @@ import ExportDataButton from "@/components/users/export-data-button";
 import { useUsernameAvailability } from "@/hooks/use-username-availability";
 import { USERNAME_REGEX } from "@/lib/api-validate";
 import { DEFAULT_FIELDS_STORAGE_KEY } from "@/lib/default-fields";
-import { settingsSchema } from "@/lib/validation/schemas";
+import {
+  buildSettingsPatchPayload,
+  createSettingsFormSchema,
+  type settingsSchema,
+} from "@/lib/validation/schemas";
 
 const AvatarField = dynamic(
   () => import("./avatar-field").then((mod) => mod.AvatarField),
@@ -81,6 +85,11 @@ const categories = [
 export function SettingsForm({ user }: { user: LuciaUser }) {
   const [logOutLoading, setLogOutLoading] = useState(false);
   const [usernameBaseline, setUsernameBaseline] = useState(user.username);
+  const [avatarBaseline, setAvatarBaseline] = useState(user.avatarUrl ?? "");
+  const formSchema = useMemo(
+    () => createSettingsFormSchema(avatarBaseline),
+    [avatarBaseline],
+  );
   const { found: usernameFound, check: checkUsername } =
     useUsernameAvailability(usernameBaseline);
   const [disableRecs, setDisableRecs] = useLocalStorage("disableRecs", false);
@@ -94,7 +103,7 @@ export function SettingsForm({ user }: { user: LuciaUser }) {
   const defaultFields = fields.map((value, index) => ({ value, index }));
 
   const form = useForm<z.infer<typeof settingsSchema>>({
-    resolver: zodResolver(settingsSchema),
+    resolver: zodResolver(formSchema),
     defaultValues: {
       username: user.username,
       firstName: user.firstName ?? "",
@@ -126,9 +135,10 @@ export function SettingsForm({ user }: { user: LuciaUser }) {
 
   const userMutation = useMutation({
     mutationFn: async (values: z.infer<typeof settingsSchema>) => {
+      const payload = buildSettingsPatchPayload(values, avatarBaseline);
       const req = await fetch("/api/auth", {
         method: "PATCH",
-        body: JSON.stringify(values),
+        body: JSON.stringify(payload),
       });
       const res = await req.json().catch(() => null);
       if (!req.ok || res?.error) {
@@ -147,6 +157,7 @@ export function SettingsForm({ user }: { user: LuciaUser }) {
     onSuccess: (_data, variables) => {
       toast.success("Профиль обновлен");
       setUsernameBaseline(variables.username);
+      setAvatarBaseline(variables.avatarUrl ?? "");
       router.refresh();
     },
     meta: { errorHandled: true },

@@ -21,6 +21,48 @@ type MyUIMessagePart = UIMessagePart<
   InferUITools<ReturnType<typeof toolSetForUser>>
 >;
 
+type NormalizedApproval =
+  | { id: string }
+  | { id: string; approved: boolean; reason?: string };
+
+type ApprovalMode = "requested" | "responded" | "approved-only" | "denied-only";
+
+function parseToolApproval(
+  value: unknown,
+  mode: ApprovalMode,
+): NormalizedApproval | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  if (typeof record.id !== "string" || record.id.length === 0) {
+    return null;
+  }
+  if (mode === "requested") {
+    if (record.approved !== undefined || record.reason !== undefined) {
+      return null;
+    }
+    return { id: record.id };
+  }
+  if (typeof record.approved !== "boolean") {
+    return null;
+  }
+  if (mode === "approved-only" && record.approved !== true) {
+    return null;
+  }
+  if (mode === "denied-only" && record.approved !== false) {
+    return null;
+  }
+  if (record.reason !== undefined && typeof record.reason !== "string") {
+    return null;
+  }
+  return {
+    id: record.id,
+    approved: record.approved,
+    ...(record.reason !== undefined ? { reason: record.reason } : {}),
+  };
+}
+
 export function sanitizeMessagesForProvider(
   messages: MyUIMessage[],
 ): MyUIMessage[] {
@@ -28,10 +70,23 @@ export function sanitizeMessagesForProvider(
     const parts: MyUIMessagePart[] = [];
 
     for (const part of message.parts) {
+      if (
+        typeof part !== "object" ||
+        part === null ||
+        typeof (part as { type?: unknown }).type !== "string"
+      ) {
+        continue;
+      }
+
       if (part.type === "text") {
         if (typeof part.text === "string") {
-          parts.push(part);
+          parts.push({ type: "text", text: part.text });
         }
+        continue;
+      }
+
+      if (part.type === "step-start") {
+        parts.push({ type: "step-start" });
         continue;
       }
 
@@ -39,20 +94,94 @@ export function sanitizeMessagesForProvider(
       // serialize the following tool message without content. Convert a denied
       // approval into the regular output-denied state so the provider receives
       // a proper tool result.
-      if (
-        isToolUIPart(part) &&
-        part.state === "approval-responded" &&
-        !part.approval.approved
-      ) {
-        parts.push({
-          ...part,
-          state: "output-denied",
-          approval: { ...part.approval, approved: false },
-        } as unknown as MyUIMessagePart);
-        continue;
-      }
+      if (isToolUIPart(part)) {
+        if (typeof (part as { toolCallId?: unknown }).toolCallId !== "string") {
+          continue;
+        }
+        const approval = (part as { approval?: unknown }).approval;
 
-      parts.push(part);
+        if (
+          part.state === "input-streaming" ||
+          part.state === "input-available"
+        ) {
+          if (approval !== undefined) {
+            continue;
+          }
+          parts.push(part);
+          continue;
+        }
+
+        if (part.state === "approval-requested") {
+          const parsedApproval = parseToolApproval(approval, "requested");
+          if (!parsedApproval) {
+            continue;
+          }
+          parts.push({
+            ...part,
+            approval: parsedApproval,
+          } as unknown as MyUIMessagePart);
+          continue;
+        }
+
+        if (part.state === "approval-responded") {
+          const parsedApproval = parseToolApproval(approval, "responded");
+          if (!parsedApproval || !("approved" in parsedApproval)) {
+            continue;
+          }
+          if (!parsedApproval.approved) {
+            parts.push({
+              ...part,
+              state: "output-denied",
+              approval: {
+                ...parsedApproval,
+                approved: false,
+              },
+            } as unknown as MyUIMessagePart);
+            continue;
+          }
+          parts.push({
+            ...part,
+            approval: parsedApproval,
+          } as unknown as MyUIMessagePart);
+          continue;
+        }
+
+        if (part.state === "output-denied") {
+          const parsedApproval = parseToolApproval(approval, "denied-only");
+          if (!parsedApproval) {
+            continue;
+          }
+          parts.push({
+            ...part,
+            approval: parsedApproval,
+          } as unknown as MyUIMessagePart);
+          continue;
+        }
+
+        if (
+          part.state === "output-available" ||
+          part.state === "output-error"
+        ) {
+          if (
+            part.state === "output-error" &&
+            typeof (part as { errorText?: unknown }).errorText !== "string"
+          ) {
+            continue;
+          }
+          if (approval !== undefined) {
+            const parsedApproval = parseToolApproval(approval, "approved-only");
+            if (!parsedApproval) {
+              continue;
+            }
+            parts.push({
+              ...part,
+              approval: parsedApproval,
+            } as unknown as MyUIMessagePart);
+            continue;
+          }
+          parts.push(part);
+        }
+      }
     }
 
     if (parts.length === 0) {

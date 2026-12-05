@@ -2,6 +2,7 @@ import { Ban } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { db } from "@/lib/db";
+import { requireAdminPage } from "@/lib/require-admin";
 import AIAllowButton from "./ai-allow-button";
 import BadgeCheckButton from "./badge-check-button";
 import PasswordUpdateButton from "./password-update";
@@ -9,6 +10,7 @@ import PasswordUpdateButton from "./password-update";
 export default async function Page(props: {
   params: Promise<{ userId: string }>;
 }) {
+  await requireAdminPage();
   const params = await props.params;
   const user = await db.user.findFirst({
     where: {

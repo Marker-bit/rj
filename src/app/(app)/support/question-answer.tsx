@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Loader } from "@/components/ui/loader";
 import { markAsRead } from "@/lib/actions/support";
 import { revalidate } from "@/lib/actions/revalidate";
+import { isRenderableImageSrc } from "@/lib/image-url";
 
 export default function QuestionAnswer({
   answer,
@@ -39,15 +40,16 @@ export default function QuestionAnswer({
       key={answer.id}
     >
       <div className="flex items-center gap-2">
-        {answer.fromUser.avatarUrl && (
-          <Image
-            src={answer.fromUser.avatarUrl}
-            alt="avatar"
-            width={30}
-            height={30}
-            className="rounded-full"
-          />
-        )}
+        {answer.fromUser.avatarUrl &&
+          isRenderableImageSrc(answer.fromUser.avatarUrl) && (
+            <Image
+              src={answer.fromUser.avatarUrl}
+              alt="avatar"
+              width={30}
+              height={30}
+              className="rounded-full"
+            />
+          )}
 
         <div className="flex flex-col">
           <div className="font-bold">

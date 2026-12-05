@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import { isSafeLocalImagePath } from "@/lib/image-url";
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -56,7 +57,8 @@ export async function proxy(request: NextRequest) {
   ];
   if (
     !(await cookies()).get("auth_session") &&
-    !notProtectedRoutes.includes(pathname)
+    !notProtectedRoutes.includes(pathname) &&
+    !isSafeLocalImagePath(pathname)
   ) {
     const loginUrl = new URL("/auth/login", request.url);
     loginUrl.searchParams.set(

@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { SimpleTooltip } from "@/components/ui/simple-tooltip";
 import { Textarea } from "@/components/ui/textarea";
 import { UploadButton } from "@/components/uploadthing";
+import { isRenderableImageSrc } from "@/lib/image-url";
 
 /** Cover image picker bound to the surrounding form's `coverUrl` field. */
 export function BookCoverField({
@@ -38,13 +39,19 @@ export function BookCoverField({
         <FormItem>
           {field.value ? (
             <div className="relative w-fit">
-              <Image
-                src={field.value}
-                width={500}
-                height={500}
-                className="h-52 w-auto rounded-md"
-                alt="Обложка книги"
-              />
+              {isRenderableImageSrc(field.value) ? (
+                <Image
+                  src={field.value}
+                  width={500}
+                  height={500}
+                  className="h-52 w-auto rounded-md"
+                  alt="Обложка книги"
+                />
+              ) : (
+                <div className="flex h-52 w-36 items-center justify-center rounded-md border bg-muted p-3 text-center text-xs text-muted-foreground">
+                  Предпросмотр недоступен
+                </div>
+              )}
               <div className="absolute right-0 top-2 flex translate-x-1/2 flex-col gap-2">
                 <SimpleTooltip text="Удалить обложку">
                   <Button

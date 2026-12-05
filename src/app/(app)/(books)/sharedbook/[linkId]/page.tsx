@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { db } from "@/lib/db";
+import { isRenderableImageSrc } from "@/lib/image-url";
 import { validateRequest } from "@/lib/server-validate-request";
 import { publicUserSelect } from "@/lib/user-select";
 import { declOfNum } from "@/lib/utils";
@@ -31,7 +32,7 @@ export default async function Page(props: {
         className="group relative flex gap-2 rounded-md border p-2"
         id={`book-${book.id}`}
       >
-        {book.coverUrl && (
+        {book.coverUrl && isRenderableImageSrc(book.coverUrl) && (
           <Image
             src={book.coverUrl}
             alt={`Обложка книги «${book.title}»`}

@@ -10,6 +10,7 @@ import type { Book } from "@/lib/api-types";
 import { bookTagHref } from "@/lib/book-back";
 import { backgroundColors } from "@/lib/colors";
 import { dateToString } from "@/lib/date";
+import { isRenderableImageSrc } from "@/lib/image-url";
 import { getReadingState, reachedPageCount } from "@/lib/reading-events";
 import { cn, declOfNum } from "@/lib/utils";
 import { BackgroundColor, BookStatus } from "@/generated/prisma/enums";
@@ -286,7 +287,7 @@ export function BookView({
           />
         )}
         <div className="flex items-start gap-2">
-          {book.coverUrl && (
+          {book.coverUrl && isRenderableImageSrc(book.coverUrl) && (
             <Image
               src={book.coverUrl}
               alt={`Обложка книги «${book.title}»`}

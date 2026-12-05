@@ -5,6 +5,7 @@ import { lucia } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { validateRequest } from "@/lib/server-validate-request";
 import { authed, fail } from "@/lib/api-route";
+import { isAllowedImageUrl } from "@/lib/image-url";
 import { ownUserSelect } from "@/lib/user-select";
 
 export const PATCH = authed(async ({ req, user }) => {
@@ -29,6 +30,15 @@ export const PATCH = authed(async ({ req, user }) => {
       },
       { status: 400 },
     );
+  }
+
+  if (
+    d.avatarUrl !== undefined &&
+    d.avatarUrl !== null &&
+    d.avatarUrl !== "" &&
+    (typeof d.avatarUrl !== "string" || !isAllowedImageUrl(d.avatarUrl))
+  ) {
+    return fail("Недопустимый URL аватара", 400);
   }
 
   const existingUser = await db.user.findFirst({

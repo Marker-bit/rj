@@ -1,11 +1,11 @@
 import { Check } from "lucide-react";
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { requireUser } from "@/lib/require-user";
+import { requireAdminPage } from "@/lib/require-admin";
 import { declOfNum } from "@/lib/utils";
 
 export default async function Support() {
-  await requireUser();
+  await requireAdminPage();
 
   const questions = await db.supportQuestion.findMany({
     include: {

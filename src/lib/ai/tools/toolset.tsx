@@ -5,6 +5,7 @@ import { getReadingState, reachedPageCount } from "@/lib/reading-events";
 import { recordReadingProgress } from "@/lib/book-progress-write";
 import { fetchBooks } from "@/lib/books";
 import { db } from "@/lib/db";
+import { isAllowedImageUrl } from "@/lib/image-url";
 import { endOfDay, isToday } from "date-fns";
 import { bookSchema } from "@/lib/validation/schemas";
 import { filterSchema, searchBooks } from "@/lib/apis/books";
@@ -130,7 +131,10 @@ export const toolSetForUser = (user: User) => ({
       let coverUrlFinal: string | undefined;
       if (coverUrl) {
         const url = new URL(coverUrl);
-        if (url.hostname !== "books.google.com") {
+        if (
+          !isAllowedImageUrl(coverUrl) ||
+          url.hostname !== "books.google.com"
+        ) {
           throw new Error("URL обложки книги должен быть с books.google.com");
         }
 
@@ -220,7 +224,10 @@ export const toolSetForUser = (user: User) => ({
       let coverUrlFinal: string | undefined;
       if (values.coverUrl) {
         const url = new URL(values.coverUrl);
-        if (url.hostname !== "books.google.com") {
+        if (
+          !isAllowedImageUrl(values.coverUrl) ||
+          url.hostname !== "books.google.com"
+        ) {
           throw new Error("URL обложки книги должен быть с books.google.com");
         }
 

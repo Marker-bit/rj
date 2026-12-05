@@ -1,5 +1,6 @@
 import { clampPage } from "@/lib/clamp-page";
 import { db } from "@/lib/db";
+import { requireAdminPage } from "@/lib/require-admin";
 import { publicUserSelect } from "@/lib/user-select";
 import { declOfNum } from "@/lib/utils";
 import AdminPagination from "../pagination";
@@ -8,6 +9,7 @@ import UserTable from "./table";
 export default async function Page(props: {
   searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
+  await requireAdminPage();
   const searchParams = await props.searchParams;
   const pageSize = 20;
   const fullCount = await db.user.count();

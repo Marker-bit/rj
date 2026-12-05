@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { validateRequest } from "../server-validate-request";
 
 const pagePaths = {
   books: ["/home", "/books", "/journal", "/activity", "/profile"],
@@ -15,7 +16,7 @@ const pagePaths = {
     "/admin/recommendations",
   ],
   collections: ["/books"],
-  recommendations: ["/home", "/admin/recommendations"],
+  recommendations: ["/home", "/books", "/admin/recommendations"],
   settings: ["/profile", "/profile/settings"],
 } as const;
 
@@ -31,7 +32,14 @@ const dynamicPagePaths: Partial<Record<keyof typeof pagePaths, string[]>> = {
 type RevalidationScope = keyof typeof pagePaths;
 
 export async function revalidate(scope: RevalidationScope) {
-  if (scope === "books") revalidatePath("/", "layout");
+  const { user } = await validateRequest();
+  if (!user) return;
+  if (typeof scope !== "string" || !Object.hasOwn(pagePaths, scope)) return;
+  if (scope === "admin" && !user.admin) return;
+
+  if (scope === "books" || scope === "recommendations") {
+    revalidatePath("/", "layout");
+  }
   for (const path of pagePaths[scope]) {
     revalidatePath(path);
   }

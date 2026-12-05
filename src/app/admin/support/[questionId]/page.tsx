@@ -2,7 +2,8 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import AnswerQuestion from "@/app/(app)/support/answer-question";
 import { db } from "@/lib/db";
-import { validateRequest } from "@/lib/server-validate-request";
+import { isRenderableImageSrc } from "@/lib/image-url";
+import { requireAdminPage } from "@/lib/require-admin";
 import { publicUserSelect } from "@/lib/user-select";
 import QuestionButtons from "./question-buttons";
 import ReadButton from "./read-button";
@@ -11,8 +12,7 @@ export default async function Page(props: {
   params: Promise<{ questionId: string }>;
 }) {
   const params = await props.params;
-  const { user } = await validateRequest();
-  if (!user || !user.admin) return null;
+  const user = await requireAdminPage();
   const question = await db.supportQuestion.findUnique({
     where: { id: params.questionId },
     include: {
@@ -29,15 +29,16 @@ export default async function Page(props: {
   return (
     <div className="m-2 flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        {question.fromUser.avatarUrl && (
-          <Image
-            src={question.fromUser.avatarUrl}
-            alt={"avatar"}
-            width={48}
-            height={48}
-            className="size-10 rounded-full"
-          />
-        )}
+        {question.fromUser.avatarUrl &&
+          isRenderableImageSrc(question.fromUser.avatarUrl) && (
+            <Image
+              src={question.fromUser.avatarUrl}
+              alt={"avatar"}
+              width={48}
+              height={48}
+              className="size-10 rounded-full"
+            />
+          )}
         <div className="flex flex-col">
           <div>
             {question.fromUser.firstName} {question.fromUser.lastName}
@@ -57,15 +58,16 @@ export default async function Page(props: {
         {question.answers.map((answer) => (
           <div key={answer.id} className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
-              {answer.fromUser.avatarUrl && (
-                <Image
-                  src={answer.fromUser.avatarUrl}
-                  alt={"avatar"}
-                  width={48}
-                  height={48}
-                  className="size-10 rounded-full"
-                />
-              )}
+              {answer.fromUser.avatarUrl &&
+                isRenderableImageSrc(answer.fromUser.avatarUrl) && (
+                  <Image
+                    src={answer.fromUser.avatarUrl}
+                    alt={"avatar"}
+                    width={48}
+                    height={48}
+                    className="size-10 rounded-full"
+                  />
+                )}
               <div className="flex flex-col">
                 <div>
                   {answer.fromUser.firstName} {answer.fromUser.lastName}

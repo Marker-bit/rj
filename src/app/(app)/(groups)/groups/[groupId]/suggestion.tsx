@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
+import { isRenderableImageSrc } from "@/lib/image-url";
 import { Loader } from "@/components/ui/loader";
 import { revalidate } from "@/lib/actions/revalidate";
 
@@ -41,7 +42,7 @@ export function Suggestion({
   };
   return (
     <div className="flex gap-2">
-      {suggestion.coverUrl && (
+      {suggestion.coverUrl && isRenderableImageSrc(suggestion.coverUrl) && (
         <Image
           src={suggestion.coverUrl}
           alt="book cover"
