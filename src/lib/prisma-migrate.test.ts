@@ -13,11 +13,13 @@ describe("computeBaselineMigrations", () => {
         hasCollectionIcon: false,
         hasCollectionColor: false,
         hasUserGroupId: false,
+        appliedMigrations: [],
+        hasFailedMigration: false,
       }),
     ).toEqual([]);
   });
 
-  it("skips baselining when _prisma_migrations already exists", () => {
+  it("skips baselining when prior migrations are already recorded", () => {
     expect(
       computeBaselineMigrations({
         hasMigrationsTable: true,
@@ -28,6 +30,49 @@ describe("computeBaselineMigrations", () => {
         hasCollectionIcon: true,
         hasCollectionColor: true,
         hasUserGroupId: true,
+        appliedMigrations: [
+          "20260630000000_baseline",
+          "20260630120000_book_status",
+          "20261123140000_collection_appearance",
+        ],
+        hasFailedMigration: false,
+      }),
+    ).toEqual([]);
+  });
+
+  it("resumes interrupted baselining when only earlier migrations were recorded", () => {
+    expect(
+      computeBaselineMigrations({
+        hasMigrationsTable: true,
+        hasUserTable: true,
+        hasBlockedUsersTable: false,
+        hasBookStatus: true,
+        hasBookIsHidden: false,
+        hasCollectionIcon: true,
+        hasCollectionColor: true,
+        hasUserGroupId: true,
+        appliedMigrations: ["20260630000000_baseline"],
+        hasFailedMigration: false,
+      }),
+    ).toEqual([
+      "20260630120000_book_status",
+      "20261123140000_collection_appearance",
+    ]);
+  });
+
+  it("does not mask failed migrations when _prisma_migrations has an unfinished entry", () => {
+    expect(
+      computeBaselineMigrations({
+        hasMigrationsTable: true,
+        hasUserTable: true,
+        hasBlockedUsersTable: false,
+        hasBookStatus: true,
+        hasBookIsHidden: false,
+        hasCollectionIcon: true,
+        hasCollectionColor: true,
+        hasUserGroupId: true,
+        appliedMigrations: ["20260630000000_baseline"],
+        hasFailedMigration: true,
       }),
     ).toEqual([]);
   });
@@ -43,6 +88,8 @@ describe("computeBaselineMigrations", () => {
         hasCollectionIcon: true,
         hasCollectionColor: true,
         hasUserGroupId: true,
+        appliedMigrations: [],
+        hasFailedMigration: false,
       }),
     ).toEqual([
       "20260630000000_baseline",
@@ -62,6 +109,8 @@ describe("computeBaselineMigrations", () => {
         hasCollectionIcon: false,
         hasCollectionColor: false,
         hasUserGroupId: true,
+        appliedMigrations: [],
+        hasFailedMigration: false,
       }),
     ).toEqual(["20260630000000_baseline"]);
   });
@@ -77,6 +126,8 @@ describe("computeBaselineMigrations", () => {
         hasCollectionIcon: true,
         hasCollectionColor: true,
         hasUserGroupId: false,
+        appliedMigrations: [],
+        hasFailedMigration: false,
       }),
     ).toEqual([
       "20260630000000_baseline",

@@ -8,21 +8,39 @@ import { Client } from "pg";
 const BASELINE_ADVISORY_LOCK_ID = 729301841;
 
 export function computeBaselineMigrations(state) {
-  if (state.hasMigrationsTable || !state.hasUserTable) {
+  if (!state.hasUserTable || state.hasFailedMigration) {
     return [];
   }
 
-  const applied = ["20260630000000_baseline"];
-  if (state.hasBookStatus && !state.hasBookIsHidden) {
-    applied.push("20260630120000_book_status");
+  const applied = new Set(state.appliedMigrations ?? []);
+  const toBaseline = [];
+
+  if (!applied.has("20260630000000_baseline")) {
+    toBaseline.push("20260630000000_baseline");
   }
-  if (state.hasCollectionIcon && state.hasCollectionColor) {
-    applied.push("20261123140000_collection_appearance");
+  if (
+    !applied.has("20260630120000_book_status") &&
+    state.hasBookStatus &&
+    !state.hasBookIsHidden
+  ) {
+    toBaseline.push("20260630120000_book_status");
   }
-  if (state.hasBlockedUsersTable && !state.hasUserGroupId) {
-    applied.push("20261205075000_group_blocked_users_many_to_many");
+  if (
+    !applied.has("20261123140000_collection_appearance") &&
+    state.hasCollectionIcon &&
+    state.hasCollectionColor
+  ) {
+    toBaseline.push("20261123140000_collection_appearance");
   }
-  return applied;
+  if (
+    !applied.has("20261205075000_group_blocked_users_many_to_many") &&
+    state.hasBlockedUsersTable &&
+    !state.hasUserGroupId
+  ) {
+    toBaseline.push("20261205075000_group_blocked_users_many_to_many");
+  }
+
+  return toBaseline;
 }
 
 function getPrismaBinary() {
@@ -76,13 +94,42 @@ async function inspectSchemaState(client, schema) {
     `,
     [schema],
   );
-  return result.rows[0];
+  const row = result.rows[0];
+  let appliedMigrations = [];
+  let hasFailedMigration = false;
+
+  if (row.hasMigrationsTable) {
+    const schemaIdent = `"${schema.replaceAll('"', '""')}"`;
+    const migrations = await client.query(
+      `
+        SELECT migration_name, finished_at
+        FROM ${schemaIdent}."_prisma_migrations"
+        WHERE rolled_back_at IS NULL
+      `,
+    );
+    for (const migration of migrations.rows) {
+      if (migration.finished_at === null) {
+        hasFailedMigration = true;
+      } else {
+        appliedMigrations.push(migration.migration_name);
+      }
+    }
+  }
+
+  return {
+    ...row,
+    appliedMigrations,
+    hasFailedMigration,
+  };
 }
 
 export async function migrateDeploy() {
-  const databaseUrl = process.env.DB_PRISMA_URL;
+  const databaseUrl =
+    process.env.DB_URL_NON_POOLING || process.env.DB_PRISMA_URL;
   if (!databaseUrl) {
-    throw new Error("DB_PRISMA_URL is required to run database migrations");
+    throw new Error(
+      "DB_URL_NON_POOLING or DB_PRISMA_URL is required to run database migrations",
+    );
   }
 
   const schema = new URL(databaseUrl).searchParams.get("schema") || "public";

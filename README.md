@@ -24,7 +24,7 @@ Reading Journal is an app made in Next.js for reading fans.
 2. `pnpm install` - install dependencies
 3. `docker compose -f docker-compose.dev.yml up -d` - start Postgres and Adminer
 4. `cp .env.example .env` - copy and edit the environment variables
-5. `pnpm db:push` - create the database schema
+5. `pnpm db:migrate` - create/migrate the database schema
 6. `pnpm dev` - start the dev server
 
 The app will be available on [localhost:3000](http://localhost:3000).
