@@ -52,10 +52,26 @@ function getPrismaBinary() {
   return existsSync(localBin) ? localBin : "prisma";
 }
 
-function runPrisma(args) {
+export function resolveMigrationDatabaseTarget(databaseUrl) {
+  const parsedUrl = new URL(databaseUrl);
+  const schemas = parsedUrl.searchParams.getAll("schema");
+  const schema =
+    (schemas.length > 0 ? schemas[schemas.length - 1] : "") || "public";
+  parsedUrl.searchParams.set("schema", schema);
+  return {
+    schema,
+    normalizedDatabaseUrl: parsedUrl.toString(),
+  };
+}
+
+function runPrisma(args, databaseUrl) {
   execFileSync(getPrismaBinary(), args, {
     stdio: "inherit",
-    env: process.env,
+    env: {
+      ...process.env,
+      DB_PRISMA_URL: databaseUrl,
+      DB_URL_NON_POOLING: databaseUrl,
+    },
   });
 }
 
@@ -132,8 +148,9 @@ export async function migrateDeploy() {
     );
   }
 
-  const schema = new URL(databaseUrl).searchParams.get("schema") || "public";
-  const client = new Client({ connectionString: databaseUrl });
+  const { schema, normalizedDatabaseUrl } =
+    resolveMigrationDatabaseTarget(databaseUrl);
+  const client = new Client({ connectionString: normalizedDatabaseUrl });
   await client.connect();
 
   try {
@@ -144,9 +161,12 @@ export async function migrateDeploy() {
       const state = await inspectSchemaState(client, schema);
       const toBaseline = computeBaselineMigrations(state);
       for (const migrationName of toBaseline) {
-        runPrisma(["migrate", "resolve", "--applied", migrationName]);
+        runPrisma(
+          ["migrate", "resolve", "--applied", migrationName],
+          normalizedDatabaseUrl,
+        );
       }
-      runPrisma(["migrate", "deploy"]);
+      runPrisma(["migrate", "deploy"], normalizedDatabaseUrl);
     } finally {
       await client.query("SELECT pg_advisory_unlock($1)", [
         BASELINE_ADVISORY_LOCK_ID,

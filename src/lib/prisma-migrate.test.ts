@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { computeBaselineMigrations } from "../../prisma/migrate-deploy.mjs";
+import {
+  computeBaselineMigrations,
+  resolveMigrationDatabaseTarget,
+} from "../../prisma/migrate-deploy.mjs";
 
 describe("computeBaselineMigrations", () => {
   it("skips baselining for a fresh empty database", () => {
@@ -135,5 +138,29 @@ describe("computeBaselineMigrations", () => {
       "20261123140000_collection_appearance",
       "20261205075000_group_blocked_users_many_to_many",
     ]);
+  });
+});
+
+describe("resolveMigrationDatabaseTarget", () => {
+  it("normalizes repeated schema parameters to the last value matching Prisma", () => {
+    const resolved = resolveMigrationDatabaseTarget(
+      "postgresql://user:pass@localhost:5432/rj?schema=review_first&schema=review_second",
+    );
+    expect(resolved.schema).toBe("review_second");
+    expect(
+      new URL(resolved.normalizedDatabaseUrl).searchParams.getAll("schema"),
+    ).toEqual(["review_second"]);
+  });
+
+  it("defaults to public when schema is omitted or empty", () => {
+    expect(
+      resolveMigrationDatabaseTarget("postgresql://user:pass@localhost:5432/rj")
+        .schema,
+    ).toBe("public");
+    expect(
+      resolveMigrationDatabaseTarget(
+        "postgresql://user:pass@localhost:5432/rj?schema=review_first&schema=",
+      ).schema,
+    ).toBe("public");
   });
 });

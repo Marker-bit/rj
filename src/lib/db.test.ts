@@ -70,6 +70,33 @@ describe("buildPrismaPgConfig", () => {
     expect(tabConfig.poolConfig.options).toBe('-c search_path="review\\\tapp"');
   });
 
+  it("normalizes repeated schema params to the last value and inserts search_path before --", () => {
+    const repeatedSchemaUrl =
+      "postgresql://user:pass@localhost:5432/rj?schema=review_first&schema=review_second";
+    const repeatedConfig = buildPrismaPgConfig(repeatedSchemaUrl);
+    expect(repeatedConfig.adapterOptions).toEqual({ schema: "review_second" });
+    expect(repeatedConfig.poolConfig.options).toBe(
+      '-c search_path="review_second"',
+    );
+    expect(
+      new URL(repeatedConfig.poolConfig.connectionString).searchParams.getAll(
+        "schema",
+      ),
+    ).toEqual(["review_second"]);
+
+    const endOfOptionsUrl =
+      "postgresql://user:pass@localhost:5432/rj?schema=public&options=-c%20application_name%3Dreview%20--";
+    expect(buildPrismaPgConfig(endOfOptionsUrl).poolConfig.options).toBe(
+      '-c application_name=review -c search_path="public" --',
+    );
+
+    const leadingMarkerUrl =
+      "postgresql://user:pass@localhost:5432/rj?schema=review_app&options=--";
+    expect(buildPrismaPgConfig(leadingMarkerUrl).poolConfig.options).toBe(
+      '-c search_path="review_app" --',
+    );
+  });
+
   it("enforces explicit schema=public even when URL options set another search_path", () => {
     const url =
       "postgresql://user:pass@localhost:5432/rj?schema=public&options=-c%20search_path%3Dother_schema";

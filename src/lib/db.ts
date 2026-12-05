@@ -8,8 +8,11 @@ export function parseSchemaFromConnectionString(
     return undefined;
   }
   try {
-    const schema = new URL(connectionString).searchParams.get("schema");
-    return schema || undefined;
+    const schemas = new URL(connectionString).searchParams.getAll("schema");
+    if (schemas.length === 0) {
+      return undefined;
+    }
+    return schemas[schemas.length - 1] || "public";
   } catch {
     return undefined;
   }
@@ -24,6 +27,52 @@ function escapePgOptionValue(value: string): string {
   return value.replace(/[\\ \t\n\r\f\v]/g, "\\$&");
 }
 
+function isPgSpace(char: string): boolean {
+  return (
+    char === " " ||
+    char === "\t" ||
+    char === "\n" ||
+    char === "\r" ||
+    char === "\f" ||
+    char === "\v"
+  );
+}
+
+/**
+ * Tokenizes a PostgreSQL `options` string using the same rules as PostgreSQL's
+ * `pg_split_opts()` and returns the start offset of the first `--` end-of-options
+ * marker, if any.
+ */
+function findEndOfOptionsOffset(options: string): number | null {
+  let i = 0;
+  let prevToken: string | null = null;
+  while (i < options.length) {
+    while (i < options.length && isPgSpace(options[i])) {
+      i += 1;
+    }
+    if (i >= options.length) {
+      break;
+    }
+    const start = i;
+    let token = "";
+    while (i < options.length && !isPgSpace(options[i])) {
+      if (options[i] === "\\") {
+        i += 1;
+        if (i >= options.length) {
+          break;
+        }
+      }
+      token += options[i];
+      i += 1;
+    }
+    if (token === "--" && prevToken !== "-c") {
+      return start;
+    }
+    prevToken = token;
+  }
+  return null;
+}
+
 /**
  * PostgreSQL's `pg_split_opts()` ignores a dangling lone trailing backslash at
  * end-of-string, whereas an appended space would turn that backslash into an
@@ -36,6 +85,25 @@ function stripIgnoredTrailingBackslash(options: string): string {
     trailingBackslashes += 1;
   }
   return trailingBackslashes % 2 === 1 ? options.slice(0, -1) : options;
+}
+
+function appendPgOption(
+  existingOptions: string | undefined,
+  option: string,
+): string {
+  if (!existingOptions) {
+    return option;
+  }
+  const endOfOptionsOffset = findEndOfOptionsOffset(existingOptions);
+  if (endOfOptionsOffset !== null) {
+    const before = existingOptions.slice(0, endOfOptionsOffset);
+    const after = existingOptions.slice(endOfOptionsOffset);
+    const separator =
+      before.length > 0 && !isPgSpace(before[before.length - 1]) ? " " : "";
+    return `${before}${separator}${option} ${after}`;
+  }
+  const sanitizedExisting = stripIgnoredTrailingBackslash(existingOptions);
+  return sanitizedExisting ? `${sanitizedExisting} ${option}` : option;
 }
 
 export function buildPrismaPgConfig(connectionString: string): {
@@ -73,19 +141,16 @@ export function buildPrismaPgConfig(connectionString: string): {
         urlOptions.length > 0 ? urlOptions[urlOptions.length - 1] : undefined;
       existingOptions = lastUrlOption || process.env.PGOPTIONS || undefined;
       // Remove `options` from the URL so `pg-connection-string` does not
-      // override `poolConfig.options` with the raw URL parameter.
+      // override `poolConfig.options` with the raw URL parameter, and normalize
+      // repeated `schema` parameters to the single effective schema.
       parsedUrl.searchParams.delete("options");
+      parsedUrl.searchParams.set("schema", schema);
       poolConfig.connectionString = parsedUrl.toString();
     } catch {
       existingOptions = process.env.PGOPTIONS || undefined;
     }
 
-    const sanitizedExisting = existingOptions
-      ? stripIgnoredTrailingBackslash(existingOptions)
-      : undefined;
-    poolConfig.options = sanitizedExisting
-      ? `${sanitizedExisting} ${searchPathOption}`
-      : searchPathOption;
+    poolConfig.options = appendPgOption(existingOptions, searchPathOption);
   }
 
   return schema ? { poolConfig, adapterOptions: { schema } } : { poolConfig };
