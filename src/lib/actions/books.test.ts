@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   validateRequest: vi.fn(),
+  queryRaw: vi.fn(),
   recFindFirst: vi.fn(),
   bookCreate: vi.fn(),
+  transaction: vi.fn(),
 }));
 
 vi.mock("../server-validate-request", () => ({
@@ -11,8 +13,7 @@ vi.mock("../server-validate-request", () => ({
 }));
 vi.mock("../db", () => ({
   db: {
-    recommendation: { findFirst: mocks.recFindFirst },
-    book: { create: mocks.bookCreate },
+    $transaction: mocks.transaction,
   },
 }));
 
@@ -21,6 +22,15 @@ import { saveBookFromRec } from "./books";
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.validateRequest.mockResolvedValue({ user: { id: "u1" } });
+  mocks.queryRaw.mockResolvedValue([{ id: "u1" }]);
+  mocks.transaction.mockImplementation(
+    async (cb: (tx: unknown) => Promise<unknown>) =>
+      cb({
+        $queryRaw: mocks.queryRaw,
+        recommendation: { findFirst: mocks.recFindFirst },
+        book: { create: mocks.bookCreate },
+      }),
+  );
 });
 
 describe("saveBookFromRec", () => {
@@ -28,6 +38,7 @@ describe("saveBookFromRec", () => {
     mocks.recFindFirst.mockResolvedValue(null);
     const res = await saveBookFromRec("rec-draft");
     expect(res).toEqual({ error: "Рекомендация не найдена" });
+    expect(mocks.queryRaw).toHaveBeenCalledTimes(1);
     expect(mocks.recFindFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -60,18 +71,51 @@ describe("saveBookFromRec", () => {
     expect(mocks.bookCreate).not.toHaveBeenCalled();
   });
 
-  it("creates a personal book for a valid active recommendation", async () => {
-    mocks.recFindFirst.mockResolvedValue({
-      id: "rec3",
-      title: "Dune",
-      author: "Frank Herbert",
-      pages: 500,
-      coverUrl: null,
-      description: "",
-      createdBooks: [],
-    });
-    mocks.bookCreate.mockResolvedValue({ id: "created-1" });
+  it("serializes concurrent saves for the same user so only one book is created", async () => {
+    const created: Array<{ id: string }> = [];
+    let lockChain = Promise.resolve();
 
-    expect(await saveBookFromRec("rec3")).toEqual({ id: "created-1" });
+    mocks.transaction.mockImplementation(
+      (cb: (tx: unknown) => Promise<unknown>) => {
+        const run = lockChain.then(() =>
+          cb({
+            $queryRaw: mocks.queryRaw,
+            recommendation: {
+              findFirst: vi.fn(async () => ({
+                id: "rec3",
+                title: "Dune",
+                author: "Frank Herbert",
+                pages: 500,
+                coverUrl: null,
+                description: "",
+                createdBooks: [...created],
+              })),
+            },
+            book: {
+              create: vi.fn(async () => {
+                const book = { id: `created-${created.length + 1}` };
+                created.push(book);
+                return book;
+              }),
+            },
+          }),
+        );
+        lockChain = run.then(
+          () => undefined,
+          () => undefined,
+        );
+        return run;
+      },
+    );
+
+    const [first, second] = await Promise.all([
+      saveBookFromRec("rec3"),
+      saveBookFromRec("rec3"),
+    ]);
+
+    expect(first).toEqual({ id: "created-1" });
+    expect(second).toEqual({ error: "Вы уже добавили эту книгу" });
+    expect(created).toHaveLength(1);
+    expect(mocks.queryRaw).toHaveBeenCalledTimes(2);
   });
 });
