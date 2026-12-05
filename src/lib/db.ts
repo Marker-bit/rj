@@ -40,20 +40,23 @@ export function buildPrismaPgConfig(connectionString: string): {
     connectionTimeoutMillis: 5_000,
   };
 
-  if (schema && schema !== "public") {
+  if (schema) {
     const quotedSchema = `"${schema.replaceAll('"', '""')}"`;
     const searchPathOption = `-c search_path=${escapeLibpqOptionValue(quotedSchema)}`;
-    let existingOptions: string | undefined;
     try {
-      existingOptions =
-        new URL(connectionString).searchParams.get("options")?.trim() ||
-        undefined;
+      const parsedUrl = new URL(connectionString);
+      const existingOptions =
+        parsedUrl.searchParams.get("options")?.trim() || undefined;
+      // Remove `options` from the URL so `pg-connection-string` does not
+      // override `poolConfig.options` with the raw URL parameter.
+      parsedUrl.searchParams.delete("options");
+      poolConfig.connectionString = parsedUrl.toString();
+      poolConfig.options = existingOptions
+        ? `${existingOptions} ${searchPathOption}`
+        : searchPathOption;
     } catch {
-      existingOptions = undefined;
+      poolConfig.options = searchPathOption;
     }
-    poolConfig.options = existingOptions
-      ? `${existingOptions} ${searchPathOption}`
-      : searchPathOption;
   }
 
   return schema ? { poolConfig, adapterOptions: { schema } } : { poolConfig };

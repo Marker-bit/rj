@@ -11,23 +11,32 @@ describe("buildPrismaPgConfig", () => {
     expect(poolConfig.connectionTimeoutMillis).toBe(5_000);
   });
 
-  it("preserves existing connection options when appending search_path", () => {
+  it("strips URL options so pg does not discard the appended search_path", () => {
     const url =
-      "postgresql://user:pass@localhost:5432/rj?schema=custom_app&options=endpoint%3Dep-123";
+      "postgresql://user:pass@localhost:5432/rj?schema=custom_app&options=-c%20statement_timeout%3D5000";
     const { poolConfig, adapterOptions } = buildPrismaPgConfig(url);
 
     expect(adapterOptions).toEqual({ schema: "custom_app" });
+    expect(
+      new URL(poolConfig.connectionString).searchParams.get("options"),
+    ).toBeNull();
     expect(poolConfig.options).toBe(
-      'endpoint=ep-123 -c search_path="custom_app"',
+      '-c statement_timeout=5000 -c search_path="custom_app"',
     );
   });
 
-  it("passes public schema to adapter without overriding default pg options", () => {
-    const url = "postgresql://user:pass@localhost:5432/rj?schema=public";
+  it("enforces explicit schema=public even when URL options set another search_path", () => {
+    const url =
+      "postgresql://user:pass@localhost:5432/rj?schema=public&options=-c%20search_path%3Dother_schema";
     const { poolConfig, adapterOptions } = buildPrismaPgConfig(url);
 
     expect(adapterOptions).toEqual({ schema: "public" });
-    expect(poolConfig.options).toBeUndefined();
+    expect(
+      new URL(poolConfig.connectionString).searchParams.get("options"),
+    ).toBeNull();
+    expect(poolConfig.options).toBe(
+      '-c search_path=other_schema -c search_path="public"',
+    );
   });
 
   it("handles missing or invalid URLs safely", () => {
