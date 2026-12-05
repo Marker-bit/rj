@@ -45,8 +45,14 @@ export function buildPrismaPgConfig(connectionString: string): {
     const searchPathOption = `-c search_path=${escapeLibpqOptionValue(quotedSchema)}`;
     try {
       const parsedUrl = new URL(connectionString);
+      // Match `pg-connection-string` (last repeated `options` wins) and
+      // `pg/lib/connection-parameters` (falls back to `PGOPTIONS` when unset
+      // or empty), without trimming so trailing escaped whitespace is preserved.
+      const urlOptions = parsedUrl.searchParams.getAll("options");
+      const lastUrlOption =
+        urlOptions.length > 0 ? urlOptions[urlOptions.length - 1] : undefined;
       const existingOptions =
-        parsedUrl.searchParams.get("options")?.trim() || undefined;
+        lastUrlOption || process.env.PGOPTIONS || undefined;
       // Remove `options` from the URL so `pg-connection-string` does not
       // override `poolConfig.options` with the raw URL parameter.
       parsedUrl.searchParams.delete("options");
@@ -55,7 +61,10 @@ export function buildPrismaPgConfig(connectionString: string): {
         ? `${existingOptions} ${searchPathOption}`
         : searchPathOption;
     } catch {
-      poolConfig.options = searchPathOption;
+      const existingOptions = process.env.PGOPTIONS || undefined;
+      poolConfig.options = existingOptions
+        ? `${existingOptions} ${searchPathOption}`
+        : searchPathOption;
     }
   }
 

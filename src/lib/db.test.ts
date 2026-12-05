@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { buildPrismaPgConfig, parseSchemaFromConnectionString } from "./db";
+
+afterEach(() => {
+  delete process.env.PGOPTIONS;
+});
 
 describe("buildPrismaPgConfig", () => {
   it("configures both adapter schema and pg search_path for custom schemas", () => {
@@ -22,6 +26,27 @@ describe("buildPrismaPgConfig", () => {
     ).toBeNull();
     expect(poolConfig.options).toBe(
       '-c statement_timeout=5000 -c search_path="custom_app"',
+    );
+  });
+
+  it("preserves trailing escaped whitespace, repeated options precedence, and PGOPTIONS", () => {
+    const escapedSpaceUrl =
+      "postgresql://user:pass@localhost:5432/rj?schema=public&options=-c%20application_name%3Dapp%5C%20";
+    expect(buildPrismaPgConfig(escapedSpaceUrl).poolConfig.options).toBe(
+      '-c application_name=app\\  -c search_path="public"',
+    );
+
+    const repeatedOptionsUrl =
+      "postgresql://user:pass@localhost:5432/rj?schema=review_app&options=-c%20statement_timeout%3D3000&options=-c%20statement_timeout%3D6000";
+    expect(buildPrismaPgConfig(repeatedOptionsUrl).poolConfig.options).toBe(
+      '-c statement_timeout=6000 -c search_path="review_app"',
+    );
+
+    process.env.PGOPTIONS = "-c statement_timeout=4000";
+    const pgOptionsUrl =
+      "postgresql://user:pass@localhost:5432/rj?schema=review_app";
+    expect(buildPrismaPgConfig(pgOptionsUrl).poolConfig.options).toBe(
+      '-c statement_timeout=4000 -c search_path="review_app"',
     );
   });
 
