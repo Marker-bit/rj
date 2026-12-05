@@ -46,15 +46,26 @@ export function serializeGroupBookForClient<
       continue;
     }
     activeReaders.add(entry.userId);
-    if (entry.userId === userId && myBook === null) {
-      myBook = {
-        id: entry.id,
-        title: entry.title,
-        readEvents:
-          entry.readEvents.length > 0
-            ? [{ pagesRead: entry.readEvents[0].pagesRead }]
-            : [],
-      };
+    if (entry.userId === userId) {
+      const maxPagesRead =
+        entry.readEvents.length > 0
+          ? Math.max(...entry.readEvents.map((event) => event.pagesRead))
+          : null;
+      const candidateReadEvents =
+        maxPagesRead !== null ? [{ pagesRead: maxPagesRead }] : [];
+      if (
+        myBook === null ||
+        (myBook.readEvents.length === 0 && candidateReadEvents.length > 0) ||
+        (candidateReadEvents.length > 0 &&
+          myBook.readEvents.length > 0 &&
+          candidateReadEvents[0].pagesRead > myBook.readEvents[0].pagesRead)
+      ) {
+        myBook = {
+          id: entry.id,
+          title: entry.title,
+          readEvents: candidateReadEvents,
+        };
+      }
     }
   }
 

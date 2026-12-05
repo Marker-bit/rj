@@ -66,4 +66,42 @@ describe("serializeGroupBookForClient", () => {
     expect(serialized.readersCount).toBe(1);
     expect(serialized.myBook).toBeNull();
   });
+
+  it("preserves reading history across legacy duplicate copies so removal confirmation is not bypassed", () => {
+    const serialized = serializeGroupBookForClient(
+      {
+        id: "gb1",
+        title: "Dune",
+        book: [
+          {
+            id: "unread-copy",
+            userId: "me",
+            title: "Dune (unread)",
+            readEvents: [],
+          },
+          {
+            id: "read-copy",
+            userId: "me",
+            title: "Dune (in progress)",
+            readEvents: [{ pagesRead: 45 }, { pagesRead: 120 }],
+          },
+          {
+            id: "lower-progress-copy",
+            userId: "me",
+            title: "Dune (earlier)",
+            readEvents: [{ pagesRead: 30 }],
+          },
+        ],
+      },
+      "me",
+      new Set(["me"]),
+    );
+
+    expect(serialized.readersCount).toBe(1);
+    expect(serialized.myBook).toEqual({
+      id: "read-copy",
+      title: "Dune (in progress)",
+      readEvents: [{ pagesRead: 120 }],
+    });
+  });
 });
