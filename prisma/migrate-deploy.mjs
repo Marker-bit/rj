@@ -146,6 +146,7 @@ export async function migrateDeploy() {
       for (const migrationName of toBaseline) {
         runPrisma(["migrate", "resolve", "--applied", migrationName]);
       }
+      runPrisma(["migrate", "deploy"]);
     } finally {
       await client.query("SELECT pg_advisory_unlock($1)", [
         BASELINE_ADVISORY_LOCK_ID,
@@ -154,8 +155,6 @@ export async function migrateDeploy() {
   } finally {
     await client.end();
   }
-
-  runPrisma(["migrate", "deploy"]);
 }
 
 const isEntrypoint =
